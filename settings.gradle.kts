@@ -6,3 +6,5 @@
  */
 
 rootProject.name = "DSDDT"
+include("common")
+
