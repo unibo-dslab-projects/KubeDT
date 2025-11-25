@@ -1,0 +1,17 @@
+edition = "2024";
+package config;
+option go_package = "proto/config";
+
+message MqttConnectionOptions {
+  string topic = 1;
+}
+
+message SourceConfiguration {
+  string host = 1;
+  string username = 2;
+  string password = 3;
+  oneof connection_options {
+    MqttConnectionOptions mqtt_options = 4;
+  }
+}
+  
