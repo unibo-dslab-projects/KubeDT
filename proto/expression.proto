@@ -1,0 +1,89 @@
+edition = "2024";
+package ast;
+option go_package = "proto/ast";
+
+message Type {
+  message Int {}
+  message Float {}
+  message Bool {}
+  oneof type {
+    Int int = 1;
+    Float float = 2;
+    Bool bool = 3;
+  }
+}
+
+enum BiFunctionKind {
+  FUNCTION_PLUS = 0;
+  FUNCTION_MINUS = 1;
+  FUNCTION_TIMES = 2;
+  FUNCTION_DIV = 3;
+  FUNCTION_GREAT = 4;
+  FUNCTION_LESS = 5;
+  FUNCTION_GREAT_EQUAL = 6;
+  FUNCTION_LESS_EQUAL = 7;
+  FUNCTION_EQUALS = 8;
+  FUNCTION_NOT_EQUALS = 9;
+  FUNCTION_AND = 10;
+  FUNCTION_OR = 11;
+  FUNCTION_POW = 12;
+  FUNCTION_ROOT = 13;
+  FUNCTION_LOG = 14;
+}
+
+enum SingleFunctionKind {
+  FUNCTION_NOT = 0;
+  FUNCTION_SIN = 1;
+  FUNCTION_COS = 2;
+  FUNCTION_TAN = 3;
+  FUNCTION_ARCSIN = 4;
+  FUNCTION_ARCCOS = 5;
+  FUNCTION_ARCTAN = 6;
+  FUNCTION_SINH = 7;
+  FUNCTION_COSH = 8;
+  FUNCTION_TANH = 9;
+  FUNCTION_ARCSINH = 10;
+  FUNCTION_ARCCOSH = 11;
+  FUNCTION_ARCTANH = 12;
+}
+
+enum Constant {
+  E = 0;
+  PI = 1;
+}
+
+message Immediate {
+  oneof value {
+    int64 integer = 1;
+    double float = 2;
+  }
+}
+message Variable {
+  string name = 1;
+}
+
+message FunctionCall {
+  message SingleFunction {
+    SingleFunctionKind kind = 1;
+    Expression operand = 2;
+  }
+  message BiFunction {
+    BiFunctionKind kind = 1;
+    Expression first = 2;
+    Expression second = 3;
+  }
+  oneof function {
+    SingleFunction single = 1;
+    BiFunction bi = 2;
+  }
+}
+
+message Expression {
+  Type type = 1;
+  oneof expression {
+    FunctionCall function = 2;
+    Immediate immediate = 3;
+    Variable variable = 4;
+    Constant constant = 5;
+  }
+}
