@@ -5,8 +5,8 @@ message Event {
   bytes producer = 2;
   uint64 timestamp = 3;
   oneof value {
-    double double_value;
-    int64 int_value;
-    bool boolean_value;
+    double double_value = 4;
+    int64 int_value = 5;
+    bool boolean_value = 6;
   }
 }
