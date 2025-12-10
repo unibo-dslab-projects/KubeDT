@@ -1,4 +1,4 @@
-edition = "2024";
+syntax = "proto3";
 option java_package = "eu.eutampieri.dsddt.common.proto";
 
 message Event {
