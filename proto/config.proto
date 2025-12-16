@@ -1,4 +1,4 @@
-syntax = "proto3";
+edition = "2024";
 package config;
 option go_package = "proto/config";
 
