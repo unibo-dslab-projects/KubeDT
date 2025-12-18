@@ -3,15 +3,10 @@ package ast;
 option go_package = "proto/ast";
 option java_package = "eu.eutampieri.dsddt.ast.proto";
 
-message Type {
-  message Int {}
-  message Float {}
-  message Bool {}
-  oneof type {
-    Int int = 1;
-    Float float = 2;
-    Bool bool = 3;
-  }
+enum Type {
+  INT = 0;
+  FLOAT = 1;
+  BOOL = 2;
 }
 
 enum BiFunctionKind {
