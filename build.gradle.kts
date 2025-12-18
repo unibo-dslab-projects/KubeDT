@@ -4,3 +4,5 @@
  * This is a general purpose Gradle build.
  * Learn more about Gradle by exploring our Samples at https://docs.gradle.org/9.1.0/samples
  */
+
+val protobufVersion: String by extra("4.33.1")
