@@ -2,6 +2,7 @@ edition = "2024";
 package config;
 option go_package = "proto/config";
 option java_package = "eu.eutampieri.dsddt.common.proto";
+import "type.proto";
 
 message MqttConnectionOptions {
   string topic = 1;
@@ -12,12 +13,18 @@ message HttpPollingOptions {
 }
 
 message SourceConfiguration {
+  message Property {
+    string name = 1;
+    type.Type type = 2;
+  }
   string host = 1;
   string username = 2;
   string password = 3;
+  ParsingStrategy parsing_strategy = 4;
+  repeated Property properties = 5;
   oneof connection_options {
-    MqttConnectionOptions mqtt_options = 4;
-    HttpPollingOptions http_polling_options = 5;
+    MqttConnectionOptions mqtt_options = 10;
+    HttpPollingOptions http_polling_options = 11;
   }
 }
   
@@ -29,3 +36,7 @@ message DigitalTwinConfiguration {
   repeated Property properties = 1;
 }
 
+enum ParsingStrategy {
+  JSON_OBJECT = 0;
+  SINGLE_VALUE = 1;
+}
