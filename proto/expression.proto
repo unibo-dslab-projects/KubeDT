@@ -2,12 +2,7 @@ edition = "2024";
 package ast;
 option go_package = "proto/ast";
 option java_package = "eu.eutampieri.dsddt.ast.proto";
-
-enum Type {
-  INT = 0;
-  FLOAT = 1;
-  BOOL = 2;
-}
+import "type.proto";
 
 enum BiFunctionKind {
   FUNCTION_PLUS = 0;
@@ -75,7 +70,7 @@ message FunctionCall {
 }
 
 message Expression {
-  Type type = 1;
+  type.Type type = 1;
   oneof expression {
     FunctionCall function = 2;
     Immediate immediate = 3;

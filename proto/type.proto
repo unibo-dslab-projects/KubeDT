@@ -1,0 +1,9 @@
+edition = "2024";
+package type;
+option go_package = "proto/types";
+
+enum Type {
+  INT = 0;
+  FLOAT = 1;
+  BOOL = 2;
+}
