@@ -1,6 +1,7 @@
 edition = "2024";
 package ast;
 option go_package = "proto/ast";
+option java_package = "eu.eutampieri.dsddt.ast.proto";
 
 message Type {
   message Int {}
