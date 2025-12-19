@@ -6,3 +6,15 @@
  */
 
 val protobufVersion: String by extra("4.33.1")
+
+plugins {
+    kotlin("jvm") version "2.2.20"
+}
+
+repositories {
+    mavenCentral()
+}
+
+subprojects {
+    apply(plugin = "org.jetbrains.kotlin.jvm")
+}
