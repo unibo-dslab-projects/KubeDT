@@ -78,3 +78,8 @@ message Expression {
     Constant constant = 5;
   }
 }
+
+message Context {
+  Expression expression = 1;
+  map<string, string> context = 2;
+}
