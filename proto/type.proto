@@ -1,6 +1,7 @@
 edition = "2024";
 package type;
 option go_package = "unibo-dslab-projects.github.io/dsddt/proto/types";
+option java_package = "eu.eutampieri.dsddt.ast.proto";
 
 enum Type {
   INT = 0;
