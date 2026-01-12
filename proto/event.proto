@@ -9,5 +9,6 @@ message Event {
     double double_value = 4;
     int64 int_value = 5;
     bool boolean_value = 6;
+    string string_value = 7;
   }
 }
