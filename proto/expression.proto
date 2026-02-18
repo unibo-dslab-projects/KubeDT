@@ -82,4 +82,5 @@ message Expression {
 message Context {
   Expression expression = 1;
   map<string, string> context = 2;
+  string base_topic = 3;
 }
