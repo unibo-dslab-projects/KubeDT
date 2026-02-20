@@ -11,4 +11,5 @@ message Event {
     bool boolean_value = 6;
     string string_value = 7;
   }
+  bytes end_to_end_id = 20;
 }
