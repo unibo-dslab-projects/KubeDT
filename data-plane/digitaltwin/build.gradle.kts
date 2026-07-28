@@ -1,0 +1,31 @@
+plugins {
+    application
+    id("com.gradleup.shadow") version "9.3.0"
+    id("org.graalvm.buildtools.native") version "0.11.1"
+}
+
+val protobufVersion: String by rootProject.extra
+val ktorVersion = "3.3.3"
+
+dependencies {
+    testImplementation(kotlin("test"))
+    implementation(project(":common"))
+    implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
+    implementation("io.ktor:ktor-server-core-jvm:${ktorVersion}")
+    implementation("io.ktor:ktor-server-netty:${ktorVersion}")
+    implementation("io.ktor:ktor-server-test-host:${ktorVersion}")
+    implementation("io.ktor:ktor-server-websockets:${ktorVersion}")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
+
+repositories {
+    mavenCentral()
+}
+
+application {
+    mainClass = "eu.eutampieri.dsddt.digitaltwin.MainKt"
+}

@@ -1,0 +1,39 @@
+plugins {
+	application
+    id("com.gradleup.shadow") version "9.3.0"
+    id("org.graalvm.buildtools.native") version "0.11.1"
+}
+
+val protobufVersion: String by rootProject.extra
+
+dependencies {
+	testImplementation(kotlin("test"))
+    implementation(project(":common"))
+    implementation(project(":sources:common"))
+    implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+}
+
+tasks.test {
+	useJUnitPlatform()
+}
+
+repositories {
+	mavenCentral()
+}
+
+application {
+    mainClass = "eu.eutampieri.dsddt.sources.mqtt.MainKt"
+}
+
+/*tasks {
+    shadowJar {
+        val mapping = mapOf(
+            "eu.eutampieri.dsddt.common" to "common",
+            "eu.eutampieri.dsddt.ast" to "proto.ast",
+            "eu.eutampieri.dsddt.proto" to "proto",
+            )
+        val base = "dsddt."
+        for ((pattern, name) in mapping) relocate(pattern, "${base}${name}")
+    }
+}*/

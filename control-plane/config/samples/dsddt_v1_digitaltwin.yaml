@@ -1,0 +1,16 @@
+apiVersion: dsddt.unibo-dslab-projects.github.io/v1
+kind: DigitalTwin
+metadata:
+  labels:
+    app.kubernetes.io/name: k8s
+    app.kubernetes.io/managed-by: kustomize
+  name: bus
+spec:
+  template:
+    name: wheel
+    with:
+      air-pressure: source-sample/pressure
+      revolutions: source-sample/rpms
+      engine-revolutions: includes/engine.revolutions
+  includes:
+    - engine

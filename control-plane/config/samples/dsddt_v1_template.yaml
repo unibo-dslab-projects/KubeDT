@@ -1,0 +1,40 @@
+apiVersion: dsddt.unibo-dslab-projects.github.io/v1
+kind: Template
+metadata:
+  labels:
+    app.kubernetes.io/name: k8s
+    app.kubernetes.io/managed-by: kustomize
+  name: wheel
+spec:
+  properties:
+    - name: air-pressure
+      exposed: true
+      unit: hPa
+      source:
+        kind: Slot
+        type: Int
+    - name: revolutions
+      exposed: true
+      unit: rpm
+      source:
+        kind: Slot
+        type: Int
+    - name: too-fast
+      exposed: true
+      source:
+        kind: Expression
+        expression: {{revolutions}} > 300
+        type: Boolean
+    - name: pressure-next-10m
+      unit: hPa
+      source:
+        kind: ExternalLogic
+        type: Int
+        image: example.com/bustwin/pressure-forecaster:latest
+        imports:
+          - pressure
+    - name: should-inflate
+      source:
+        kind: Expression
+        type: Boolean
+        expression: pressure-next-10m < 50
