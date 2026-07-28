@@ -9,11 +9,11 @@ val ktorVersion = "3.3.3"
 
 dependencies {
 	testImplementation(kotlin("test"))
-    implementation(project(":common"))
+    implementation(project(":data-plane:common"))
     implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
     implementation("io.ktor:ktor-client-core:${ktorVersion}")
     implementation("io.ktor:ktor-client-cio:${ktorVersion}")
-    implementation(project(":sources:common"))
+    implementation(project(":data-plane:sources:common"))
 }
 
 tasks.test {

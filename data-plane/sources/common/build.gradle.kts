@@ -6,7 +6,7 @@ val protobufVersion: String by rootProject.extra
 
 dependencies {
     testImplementation(kotlin("test"))
-    implementation(project(":common"))
+    implementation(project(":data-plane:common"))
     implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
 }
 

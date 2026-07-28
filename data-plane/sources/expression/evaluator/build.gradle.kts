@@ -6,8 +6,8 @@ plugins {
 val protobufVersion: String by rootProject.extra
 
 dependencies {
-    implementation(project(":common"))
-    implementation(project(":sources:common"))
+    implementation(project(":data-plane:common"))
+    implementation(project(":data-plane:sources:common"))
     implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
 }
 

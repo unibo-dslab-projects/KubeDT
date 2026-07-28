@@ -8,8 +8,8 @@ val protobufVersion: String by rootProject.extra
 
 dependencies {
 	testImplementation(kotlin("test"))
-    implementation(project(":common"))
-    implementation(project(":sources:common"))
+    implementation(project(":data-plane:common"))
+    implementation(project(":data-plane:sources:common"))
     implementation("com.google.protobuf:protobuf-kotlin:${protobufVersion}")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
 }
