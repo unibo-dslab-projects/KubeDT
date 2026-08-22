@@ -83,7 +83,6 @@ func RenderSource(spec *kdtv1.SourceSpec, baseTopic string) v1.PodSpec {
 				Value: baseTopic,
 			})
 		}
-
 	}
 
 	panic("Unknown source type")
