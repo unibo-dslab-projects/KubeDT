@@ -2,8 +2,10 @@ package renderer
 
 import (
 	"encoding/base64"
+	"fmt"
 
 	"google.golang.org/protobuf/proto"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	v1 "unibo-dslab-projects.github.io/dsddt/api/v1"
 	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
 )
@@ -41,4 +43,19 @@ func SerializeForEnvVar(pb proto.Message) (string, error) {
 	}
 	result := base64.URLEncoding.EncodeToString(bytes)
 	return result, nil
+}
+
+func getUIDorName(meta metav1.ObjectMeta) string {
+	if meta.UID == "" {
+		return meta.Name
+	}
+	return string(meta.UID)
+}
+
+func computedPropertiesBaseTopic(dt *v1.DigitalTwin) string {
+	return fmt.Sprintf("%s/%s/computed", dt.Namespace, getUIDorName(dt.ObjectMeta))
+}
+
+func sourceBaseTopic(src *v1.Source) string {
+	return fmt.Sprintf("%s/%s", src.Namespace, getUIDorName(src.ObjectMeta))
 }

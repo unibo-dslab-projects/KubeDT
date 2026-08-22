@@ -2,23 +2,13 @@ package controller
 
 import (
 	"context"
-	"fmt"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"unibo-dslab-projects.github.io/dsddt/api/v1"
 )
-
-func sourceBaseTopic(src *v1.Source) string {
-	return fmt.Sprintf("%s/%s", src.Namespace, src.UID)
-}
-
-func computedPropertiesBaseTopic(dt *v1.DigitalTwin) string {
-	return fmt.Sprintf("%s/%s/computed", dt.Namespace, dt.UID)
-}
 
 // upsertDeployment creates the Deployment if it does not exist, or updates it if it does.
 func upsertDeployment(ctx context.Context, c client.Client, desired *appsv1.Deployment) error {

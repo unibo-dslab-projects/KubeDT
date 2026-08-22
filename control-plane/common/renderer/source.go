@@ -6,8 +6,9 @@ import (
 	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
 )
 
-func RenderSource(spec *kdtv1.SourceSpec, baseTopic string) v1.PodSpec {
+func RenderSource(source *kdtv1.Source) v1.PodSpec {
 	image := "busybox:1.36"
+	spec := &source.Spec
 
 	config := protoconfig.SourceConfiguration_builder{}
 	config.Host = &spec.ConnectionOptions.Host
@@ -31,7 +32,7 @@ func RenderSource(spec *kdtv1.SourceSpec, baseTopic string) v1.PodSpec {
 						Value: encodedConfig,
 					}, {
 						Name:  DSDDT_TOPIC_KEY,
-						Value: baseTopic,
+						Value: sourceBaseTopic(source),
 					}},
 				},
 			},
@@ -45,7 +46,7 @@ func RenderSource(spec *kdtv1.SourceSpec, baseTopic string) v1.PodSpec {
 				Value: encodedConfig,
 			}, v1.EnvVar{
 				Name:  DSDDT_TOPIC_KEY,
-				Value: baseTopic,
+				Value: sourceBaseTopic(source),
 			})
 		}
 		return pod
@@ -65,7 +66,7 @@ func RenderSource(spec *kdtv1.SourceSpec, baseTopic string) v1.PodSpec {
 						Value: encodedConfig,
 					}, {
 						Name:  DSDDT_TOPIC_KEY,
-						Value: baseTopic,
+						Value: sourceBaseTopic(source),
 					}},
 				},
 			},
@@ -80,7 +81,7 @@ func RenderSource(spec *kdtv1.SourceSpec, baseTopic string) v1.PodSpec {
 				Value: encodedConfig,
 			}, v1.EnvVar{
 				Name:  DSDDT_TOPIC_KEY,
-				Value: baseTopic,
+				Value: sourceBaseTopic(source),
 			})
 		}
 	}
