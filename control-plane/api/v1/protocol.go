@@ -33,8 +33,10 @@ type StringOrKeyRef struct {
 	SecretKeyRef *v1.SecretKeySelector `json:"secretKeyRef,omitempty" protobuf:"bytes,4,opt,name=secretKeyRef"`
 }
 
-func (s StringOrKeyRef) Resolve(getSecret func(secretName string) *v1.Secret) *string {
-	if s.SecretKeyRef != nil {
+func (s *StringOrKeyRef) Resolve(getSecret func(secretName string) *v1.Secret) *string {
+	if s == nil {
+		return nil
+	} else if s.SecretKeyRef != nil {
 		secret := getSecret(s.SecretKeyRef.Name)
 		if secret != nil {
 			value := string(secret.Data[s.SecretKeyRef.Key]) // FIXME

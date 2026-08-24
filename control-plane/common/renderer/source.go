@@ -3,17 +3,18 @@ package renderer
 import (
 	v1 "k8s.io/api/core/v1"
 	kdtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	"unibo-dslab-projects.github.io/dsddt/common"
 	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
 )
 
-func RenderSource(source *kdtv1.Source) v1.PodSpec {
+func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSpec {
 	image := "busybox:1.36"
 	spec := &source.Spec
 
 	config := protoconfig.SourceConfiguration_builder{}
 	config.Host = &spec.ConnectionOptions.Host
-	config.Username = spec.ConnectionOptions.Username.Value
-	config.Password = spec.ConnectionOptions.Password.Value
+	config.Username = spec.ConnectionOptions.Username.Resolve(provider.GetSecret)
+	config.Password = spec.ConnectionOptions.Password.Resolve(provider.GetSecret)
 	config.Properties = mapSourceConfiguration(spec)
 	config.ParsingStrategy = mapParsingStrategy(spec.ParsingStrategy)
 

@@ -23,7 +23,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	if err != nil {
 		return nil, err
 	}
-	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, template)
+	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, *template)
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
 			v := expressions.ExpressionVisitorImpl{Variables: typingInfo}
@@ -108,7 +108,7 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 		if err != nil {
 			return nil, nil, err
 		}
-		topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, twin, template)
+		topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, *twin, *template)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -167,7 +167,7 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 						return nil, nil, errors.New(fmt.Sprintf("Source '%s' was not found", sourceIdentifier))
 					}
 					// TODO log if source is unhealthy
-					topicsMap[property.Name] = sourceBaseTopic(&source)
+					topicsMap[property.Name] = sourceBaseTopic(source)
 					if len(pieces) == 2 {
 						topicsMap[property.Name] += "/" + pieces[1]
 					} else if len(pieces) > 2 {
