@@ -168,7 +168,7 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 				} else {
 					source, err := provider.GetSource(pieces[0])
 					if err != nil {
-						klog.Errorf("DigitalTwin %s references unknown Source %s", twin.Name, twin.Spec.Template.Name)
+						klog.Errorf("DigitalTwin %s references unknown Source %s", twin.Name, pieces[0])
 						return nil, nil, err
 					}
 					found := false
