@@ -11,22 +11,24 @@ import (
 	"unibo-dslab-projects.github.io/dsddt/common/renderer"
 )
 
+var basicTemplate = dsddtv1.Template{
+	Spec: dsddtv1.TemplateSpec{
+		Properties: []dsddtv1.TemplateProperties{
+			dsddtv1.TemplateProperties{
+				Name: "speed",
+				Exposed: true,
+				Source: &dsddtv1.PropertySource{
+					Kind: dsddtv1.SourceSlot,
+				},
+			},
+		},
+	},
+}
+
 func TestUnfilledSlotErrors(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
-							Name: "speed",
-							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-							},
-						},
-					},
-				},
-			},
+			"basic": basicTemplate, 
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -62,19 +64,7 @@ func TestUnfilledSlotErrors(t *testing.T) {
 func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
-							Name: "speed",
-							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-							},
-						},
-					},
-				},
-			},
+			"basic": basicTemplate, 
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -112,20 +102,7 @@ func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 func TestUnknownSourceReferenced(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
-							Name: "speed",
-							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.FloatType,
-							},
-						},
-					},
-				},
-			},
+			"basic": basicTemplate, 
 		},
 		sources: map[string]dsddtv1.Source{
 		},
@@ -157,20 +134,7 @@ func TestUnknownSourceReferenced(t *testing.T) {
 func TestSimpleDigitalTwin(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
-							Name: "speed",
-							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.FloatType,
-							},
-						},
-					},
-				},
-			},
+			"basic": basicTemplate, 
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -237,20 +201,7 @@ func TestSimpleDigitalTwin(t *testing.T) {
 func TestSourceTypeMismatch(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
-							Name: "speed",
-							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.FloatType,
-							},
-						},
-					},
-				},
-			},
+			"basic": basicTemplate, 
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -296,20 +247,7 @@ func TestSourceTypeMismatch(t *testing.T) {
 func TestInvalidSourceIdentifier(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
-							Name: "speed",
-							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.FloatType,
-							},
-						},
-					},
-				},
-			},
+			"basic": basicTemplate, 
 		},
 		sources: map[string]dsddtv1.Source{
 		},
