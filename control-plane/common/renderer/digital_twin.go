@@ -166,6 +166,10 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 					}
 					topicsMap[property.Name] = includedTopic
 				} else {
+					if len(pieces) > 2 {
+						return nil, nil, errors.New(fmt.Sprintf("Invalid source identifier: '%s'", sourceIdentifier))
+					}
+
 					source, err := provider.GetSource(pieces[0])
 					if err != nil {
 						klog.Errorf("DigitalTwin %s references unknown Source %s", twin.Name, pieces[0])
@@ -187,8 +191,6 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 					topicsMap[property.Name] = sourceBaseTopic(source)
 					if len(pieces) == 2 {
 						topicsMap[property.Name] += "/" + pieces[1]
-					} else if len(pieces) > 2 {
-						return nil, nil, errors.New(fmt.Sprintf("Invalid source identifier: '%s'", sourceIdentifier))
 					}
 				}
 

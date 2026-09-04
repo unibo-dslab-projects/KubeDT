@@ -292,3 +292,48 @@ func TestSourceTypeMismatch(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+func TestInvalidSourceIdentifier(t *testing.T) {
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": dsddtv1.Template{
+				Spec: dsddtv1.TemplateSpec{
+					Properties: []dsddtv1.TemplateProperties{
+						dsddtv1.TemplateProperties{
+							Name: "speed",
+							Exposed: true,
+							Source: &dsddtv1.PropertySource{
+								Kind: dsddtv1.SourceSlot,
+								Type: dsddtv1.FloatType,
+							},
+						},
+					},
+				},
+			},
+		},
+		sources: map[string]dsddtv1.Source{
+		},
+	}
+
+	dtName := "example-dt"
+
+	twin := dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: dtName,
+		},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{
+					"speed": "example/speed/fail",
+				},
+			},
+		},
+	}
+
+	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	if err == nil {
+		t.Error("expected error")
+	}
+}
