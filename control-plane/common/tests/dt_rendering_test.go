@@ -19,6 +19,7 @@ var basicTemplate = dsddtv1.Template{
 				Exposed: true,
 				Source: &dsddtv1.PropertySource{
 					Kind: dsddtv1.SourceSlot,
+					Type: dsddtv1.FloatType,
 				},
 			},
 		},
@@ -264,6 +265,41 @@ func TestInvalidSourceIdentifier(t *testing.T) {
 				Name: "basic",
 				With: map[string]string{
 					"speed": "example/speed/fail",
+				},
+			},
+		},
+	}
+
+	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	if err == nil {
+		t.Error("expected error")
+	}
+}
+
+func TestUnknownDTIncluded(t *testing.T) {
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": basicTemplate, 
+		},
+		sources: map[string]dsddtv1.Source{
+		},
+	}
+
+	dtName := "example-dt"
+
+	twin := dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: dtName,
+		},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Includes: []string {
+				"other",
+			},
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{
+					"speed": "includes/other.speed",
 				},
 			},
 		},
