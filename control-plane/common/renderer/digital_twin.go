@@ -18,12 +18,16 @@ type TopicsMap map[string]string
 type TypingInfo map[string]expressions.ExpressionType
 
 func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[]v1.PodSpec, error) {
-	pods := make([]v1.PodSpec, 1)
+	pods := make([]v1.PodSpec, 0)
 	template, err := provider.GetTemplate(dt.Spec.Template.Name)
 	if err != nil {
 		return nil, err
 	}
 	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, *template)
+	if err != nil {
+		return nil, err
+	}
+
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
 			v := expressions.ExpressionVisitorImpl{Variables: typingInfo}
@@ -71,7 +75,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 		}
 	}
 
-	var providedProperties map[string]string // Map between properties and their topics
+	providedProperties :=  make(map[string]string) // Map between properties and their topics
 	propertiesList := make([]*protoconfig.DigitalTwinConfiguration_Property, 0)
 	for _, property := range template.Spec.Properties {
 		if property.Exposed {
@@ -83,12 +87,26 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 		}
 	}
 	properties := protoconfig.DigitalTwinConfiguration_builder{Properties: propertiesList}.Build()
-	_, err = SerializeForEnvVar(properties)
+	config, err := SerializeForEnvVar(properties)
 	if err != nil {
 		return nil, err
 	}
 
 	// TODO instantiate DT
+	pods = append(pods, v1.PodSpec{
+		Containers: []v1.Container{
+			v1.Container{
+				Name: "digitaltwin",
+				Image: "busybox:1.36",
+				Env: []v1.EnvVar{
+					v1.EnvVar{
+						Name: DSDDT_CONFIG_KEY,
+						Value: config,
+					},
+				},
+			},
+		},
+	})
 
 	return &pods, nil
 }
@@ -150,12 +168,12 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 				} else {
 					source, err := provider.GetSource(pieces[0])
 					if err != nil {
-						klog.Errorf("DigitalTwin %s references unknown Source %s, but the latter was not found", twin.Name, twin.Spec.Template.Name)
+						klog.Errorf("DigitalTwin %s references unknown Source %s", twin.Name, twin.Spec.Template.Name)
 						return nil, nil, err
 					}
 					found := false
 					for _, s := range source.Spec.Provides {
-						if s.Name == pieces[0] {
+						if s.Name == pieces[1] {
 							found = true
 							if s.Type != property.Source.Type {
 								return nil, nil, errors.New(fmt.Sprintf("Type mismatch: property '%s' of source has type %s, but %s was expected", s.Name, s.Type, property.Source.Type))
@@ -163,8 +181,7 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 						}
 					}
 					if !found {
-						// FIXME wrong message
-						return nil, nil, errors.New(fmt.Sprintf("Source '%s' was not found", sourceIdentifier))
+						return nil, nil, errors.New(fmt.Sprintf("Source '%s' does not provide measure %s", pieces[0], pieces[1]))
 					}
 					// TODO log if source is unhealthy
 					topicsMap[property.Name] = sourceBaseTopic(source)
