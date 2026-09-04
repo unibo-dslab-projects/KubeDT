@@ -118,6 +118,9 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 	includedTypingInfo := map[string]TypingInfo{}
 
 	for _, name := range twin.Spec.Includes {
+		if name == twin.Name {
+			return nil, nil, errors.New(fmt.Sprintf("DigitalTwin %s includes itself", twin.Name))
+		}
 		twin, err := provider.GetDigitalTwin(name)
 		if err != nil {
 			return nil, nil, err

@@ -311,3 +311,104 @@ func TestUnknownDTIncluded(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+// TODO: forbid also a -> b -> a
+func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": basicTemplate, 
+		},
+		sources: map[string]dsddtv1.Source{
+		},
+		digitalTwins: map[string]dsddtv1.DigitalTwin{
+			"other": dsddtv1.DigitalTwin{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "other",
+				},
+				Spec: dsddtv1.DigitalTwinSpec{
+					Includes: []string {
+						"other",
+					},
+					Template: dsddtv1.TwinTemplate{
+						Name: "basic",
+						With: map[string]string{
+							"speed": "example/speed",
+						},
+					},
+				},
+			},
+		},
+	}
+
+
+	twin := mockProvider.digitalTwins["other"] 
+	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	if err == nil {
+		t.Error("expected error")
+	}
+}
+func TestReferencedButNotIncludedDT(t *testing.T) {
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": basicTemplate, 
+		},
+		sources: map[string]dsddtv1.Source{
+			"example": dsddtv1.Source{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "example",
+				},
+				Spec: dsddtv1.SourceSpec{
+					Provides: []dsddtv1.ProvidedMeasure{
+						dsddtv1.ProvidedMeasure{
+							Name: "speed",
+							Unit: "m/s",
+							Type: dsddtv1.FloatType,
+						},
+					},
+				},
+			},
+		},
+		digitalTwins: map[string]dsddtv1.DigitalTwin{
+			"other": dsddtv1.DigitalTwin{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "other",
+				},
+				Spec: dsddtv1.DigitalTwinSpec{
+					Template: dsddtv1.TwinTemplate{
+						Name: "basic",
+						With: map[string]string{
+							"speed": "example/speed",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	dtName := "example-dt"
+
+	twin := dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: dtName,
+		},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Includes: []string {
+				"other",
+			},
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{
+					"speed": "includes/others.speed",
+				},
+			},
+		},
+	}
+
+	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	t.Error(err)
+	if err == nil {
+		t.Error("expected error")
+	}
+}
