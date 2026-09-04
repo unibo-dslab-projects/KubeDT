@@ -476,3 +476,82 @@ func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+func TestReferencedDTTypeMismatch(t *testing.T) {
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": basicTemplate,
+			"other": dsddtv1.Template{
+				Spec: dsddtv1.TemplateSpec{
+					Properties: []dsddtv1.TemplateProperties{
+						dsddtv1.TemplateProperties{
+							Name: "speed_kmh",
+							Exposed: true,
+							Source: &dsddtv1.PropertySource{
+								Kind: dsddtv1.SourceSlot,
+								Type: dsddtv1.IntType,
+							},
+						},
+					},
+				},
+			},
+
+		},
+		sources: map[string]dsddtv1.Source{
+			"example": dsddtv1.Source{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "example",
+				},
+				Spec: dsddtv1.SourceSpec{
+					Provides: []dsddtv1.ProvidedMeasure{
+						dsddtv1.ProvidedMeasure{
+							Name: "speed",
+							Unit: "km/h",
+							Type: dsddtv1.IntType,
+						},
+					},
+				},
+			},
+		},
+		digitalTwins: map[string]dsddtv1.DigitalTwin{
+			"other": dsddtv1.DigitalTwin{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "other",
+				},
+				Spec: dsddtv1.DigitalTwinSpec{
+					Template: dsddtv1.TwinTemplate{
+						Name: "other",
+						With: map[string]string{
+							"speed_kmh": "example/speed",
+						},
+					},
+				},
+			},
+		},
+	}
+
+	dtName := "example-dt"
+
+	twin := dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: dtName,
+		},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Includes: []string {
+				"other",
+			},
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{
+					"speed": "includes/other.speed_kmh",
+				},
+			},
+		},
+	}
+
+	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	if err == nil {
+		t.Error("expected error")
+	}
+}

@@ -162,10 +162,10 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 					if !ok {
 						return nil, nil, errors.New(fmt.Sprintf("DigitalTwin %s does not expose property %s", twinName, includedPropertyName))
 					}
-					includedType := includedTypingInfo[twinName][property.Name]
+					includedType := includedTypingInfo[twinName][includedPropertyName]
 					if includedType != typingInfo[property.Name] {
 						return nil, nil, errors.New(fmt.Sprintf("Type mismatch in property %s: expected %s, found %s",
-							property.Name, typingInfo[sourceIdentifier].ToString(), includedType.ToString()))
+							property.Name, typingInfo[property.Name].ToString(), includedType.ToString()))
 					}
 					topicsMap[property.Name] = includedTopic
 				} else {
