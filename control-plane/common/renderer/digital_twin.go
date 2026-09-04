@@ -36,6 +36,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 				return nil, err
 			}
 			if ast.GetType() != *property.Source.Type.ToAst().ToProtobuf() {
+				// TODO better error message
 				return nil, errors.New(fmt.Sprintf(
 					"Expected type %s (%d), found type %d",
 					property.Source.Type,
