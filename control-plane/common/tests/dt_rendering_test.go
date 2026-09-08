@@ -1,4 +1,3 @@
-
 package tests
 
 import (
@@ -15,7 +14,7 @@ var basicTemplate = dsddtv1.Template{
 	Spec: dsddtv1.TemplateSpec{
 		Properties: []dsddtv1.TemplateProperties{
 			dsddtv1.TemplateProperties{
-				Name: "speed",
+				Name:    "speed",
 				Exposed: true,
 				Source: &dsddtv1.PropertySource{
 					Kind: dsddtv1.SourceSlot,
@@ -29,7 +28,7 @@ var basicTemplate = dsddtv1.Template{
 func TestUnfilledSlotErrors(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -49,8 +48,7 @@ func TestUnfilledSlotErrors(t *testing.T) {
 		Spec: dsddtv1.DigitalTwinSpec{
 			Template: dsddtv1.TwinTemplate{
 				Name: "basic",
-				With: map[string]string{
-				},
+				With: map[string]string{},
 			},
 		},
 	}
@@ -65,7 +63,7 @@ func TestUnfilledSlotErrors(t *testing.T) {
 func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -103,10 +101,9 @@ func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 func TestUnknownSourceReferenced(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-		},
+		sources: map[string]dsddtv1.Source{},
 	}
 
 	dtName := "example-dt"
@@ -135,7 +132,7 @@ func TestUnknownSourceReferenced(t *testing.T) {
 func TestSimpleDigitalTwin(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -202,7 +199,7 @@ func TestSimpleDigitalTwin(t *testing.T) {
 func TestSourceTypeMismatch(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -248,10 +245,9 @@ func TestSourceTypeMismatch(t *testing.T) {
 func TestInvalidSourceIdentifier(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-		},
+		sources: map[string]dsddtv1.Source{},
 	}
 
 	dtName := "example-dt"
@@ -280,10 +276,9 @@ func TestInvalidSourceIdentifier(t *testing.T) {
 func TestUnknownDTIncluded(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-		},
+		sources: map[string]dsddtv1.Source{},
 	}
 
 	dtName := "example-dt"
@@ -293,7 +288,7 @@ func TestUnknownDTIncluded(t *testing.T) {
 			Name: dtName,
 		},
 		Spec: dsddtv1.DigitalTwinSpec{
-			Includes: []string {
+			Includes: []string{
 				"other",
 			},
 			Template: dsddtv1.TwinTemplate{
@@ -316,17 +311,16 @@ func TestUnknownDTIncluded(t *testing.T) {
 func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-		},
+		sources: map[string]dsddtv1.Source{},
 		digitalTwins: map[string]dsddtv1.DigitalTwin{
 			"other": dsddtv1.DigitalTwin{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "other",
 				},
 				Spec: dsddtv1.DigitalTwinSpec{
-					Includes: []string {
+					Includes: []string{
 						"other",
 					},
 					Template: dsddtv1.TwinTemplate{
@@ -340,8 +334,7 @@ func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
 		},
 	}
 
-
-	twin := mockProvider.digitalTwins["other"] 
+	twin := mockProvider.digitalTwins["other"]
 	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
@@ -352,7 +345,7 @@ func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
 func TestReferencedButNotIncludedDT(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -394,7 +387,7 @@ func TestReferencedButNotIncludedDT(t *testing.T) {
 			Name: dtName,
 		},
 		Spec: dsddtv1.DigitalTwinSpec{
-			Includes: []string {
+			Includes: []string{
 				"other",
 			},
 			Template: dsddtv1.TwinTemplate{
@@ -416,7 +409,7 @@ func TestReferencedButNotIncludedDT(t *testing.T) {
 func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
-			"basic": basicTemplate, 
+			"basic": basicTemplate,
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -458,7 +451,7 @@ func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 			Name: dtName,
 		},
 		Spec: dsddtv1.DigitalTwinSpec{
-			Includes: []string {
+			Includes: []string{
 				"other",
 			},
 			Template: dsddtv1.TwinTemplate{
@@ -485,7 +478,7 @@ func TestReferencedDTTypeMismatch(t *testing.T) {
 				Spec: dsddtv1.TemplateSpec{
 					Properties: []dsddtv1.TemplateProperties{
 						dsddtv1.TemplateProperties{
-							Name: "speed_kmh",
+							Name:    "speed_kmh",
 							Exposed: true,
 							Source: &dsddtv1.PropertySource{
 								Kind: dsddtv1.SourceSlot,
@@ -495,7 +488,6 @@ func TestReferencedDTTypeMismatch(t *testing.T) {
 					},
 				},
 			},
-
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
@@ -537,7 +529,7 @@ func TestReferencedDTTypeMismatch(t *testing.T) {
 			Name: dtName,
 		},
 		Spec: dsddtv1.DigitalTwinSpec{
-			Includes: []string {
+			Includes: []string{
 				"other",
 			},
 			Template: dsddtv1.TwinTemplate{
@@ -565,7 +557,7 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 				Spec: dsddtv1.TemplateSpec{
 					Properties: []dsddtv1.TemplateProperties{
 						dsddtv1.TemplateProperties{
-							Name: "speed_kmh",
+							Name:    "speed_kmh",
 							Exposed: true,
 							Source: &dsddtv1.PropertySource{
 								Kind: dsddtv1.SourceSlot,
@@ -573,18 +565,17 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 							},
 						},
 						dsddtv1.TemplateProperties{
-							Name: "speed_over_limit",
+							Name:    "speed_over_limit",
 							Exposed: true,
 							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceExpression,
+								Kind:       dsddtv1.SourceExpression,
 								Expression: &expression,
-								Type: dsddtv1.IntType,
+								Type:       dsddtv1.IntType,
 							},
 						},
 					},
 				},
 			},
-
 		},
 		sources: map[string]dsddtv1.Source{
 			"example": dsddtv1.Source{
