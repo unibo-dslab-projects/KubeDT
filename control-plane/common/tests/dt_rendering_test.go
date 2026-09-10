@@ -659,6 +659,7 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 
 	if err != nil {
 		t.Errorf("error while rendering DT %s", err)
+		return
 	}
 
 	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
@@ -672,6 +673,94 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 			v1.EnvVar{
 				Name: renderer.DSDDT_CONFIG_KEY,
 				Value: "TODO",
+			},
+		},
+	}}}
+	if diff := cmp.Diff(expected, (*actual)[0]); diff != "" {
+		t.Errorf("users differ (-want +got):\n%s", diff)
+	}
+}
+
+func TestExpressionPrependsEvaluatorPod(t *testing.T) {
+	expression := "{{speed_kmh}} > 50"
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": dsddtv1.Template{
+				Spec: dsddtv1.TemplateSpec{
+					Properties: []dsddtv1.TemplateProperties{
+						dsddtv1.TemplateProperties{
+							Name:    "speed_kmh",
+							Exposed: true,
+							Source: &dsddtv1.PropertySource{
+								Kind: dsddtv1.SourceSlot,
+								Type: dsddtv1.IntType,
+							},
+						},
+						dsddtv1.TemplateProperties{
+							Name:    "speed_over_limit",
+							Exposed: true,
+							Source: &dsddtv1.PropertySource{
+								Kind:       dsddtv1.SourceExpression,
+								Expression: &expression,
+								Type:       dsddtv1.BooleanType,
+							},
+						},
+					},
+				},
+			},
+		},
+		sources: map[string]dsddtv1.Source{
+			"example": dsddtv1.Source{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "example",
+				},
+				Spec: dsddtv1.SourceSpec{
+					Provides: []dsddtv1.ProvidedMeasure{
+						dsddtv1.ProvidedMeasure{
+							Name: "speed",
+							Unit: "km/h",
+							Type: dsddtv1.IntType,
+						},
+					},
+				},
+			},
+		},
+	}
+
+	dtName := "example-dt"
+ 
+	twin := dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: dtName,
+		},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{
+					"speed_kmh": "example/speed",
+				},
+			},
+		},
+	}
+
+	actual, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	if err != nil {
+		t.Errorf("error while rendering DT %s", err)
+		return
+	}
+
+	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
+		Name: fmt.Sprintf("%s-speed_over_limit-evaluator", dtName),
+		Image: "busybox:latest",
+		Env: []v1.EnvVar{
+			v1.EnvVar{
+				Name: renderer.DSDDT_CONFIG_KEY,
+				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDI=",
+			},
+			v1.EnvVar{
+				Name: renderer.DSDDT_TOPIC_KEY,
+				Value: fmt.Sprintf("/%s/computed/speed_over_limit", dtName),
 			},
 		},
 	}}}
