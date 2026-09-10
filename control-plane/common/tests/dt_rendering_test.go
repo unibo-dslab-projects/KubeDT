@@ -193,7 +193,7 @@ func TestSimpleDigitalTwin(t *testing.T) {
 	}
 
 	if diff := cmp.Diff(expected, actual); diff != "" {
-		t.Errorf("users differ (-want +got):\n%s", diff)
+		t.Errorf("pods differ (-want +got):\n%s", diff)
 	}
 }
 
@@ -677,7 +677,7 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 		},
 	}}}
 	if diff := cmp.Diff(expected, (*actual)[0]); diff != "" {
-		t.Errorf("users differ (-want +got):\n%s", diff)
+		t.Errorf("pods differ (-want +got):\n%s", diff)
 	}
 }
 
@@ -765,6 +765,6 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		},
 	}}}
 	if diff := cmp.Diff(expected, (*actual)[0]); diff != "" {
-		t.Errorf("users differ (-want +got):\n%s", diff)
+		t.Errorf("pods differ (-want +got):\n%s", diff)
 	}
 }
