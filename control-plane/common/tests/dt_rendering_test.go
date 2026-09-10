@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -615,5 +616,66 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 
 	if err == nil {
 		t.Error("expected error")
+	}
+}
+
+func TestExternalLogicPrependsRequestedPod(t *testing.T) {
+	image := "busybox:latest"
+
+	mockProvider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{
+			"basic": dsddtv1.Template{
+				Spec: dsddtv1.TemplateSpec{
+					Properties: []dsddtv1.TemplateProperties{
+						dsddtv1.TemplateProperties{
+							Name:    "speed",
+							Exposed: true,
+							Source: &dsddtv1.PropertySource{
+								Kind: dsddtv1.SourceExternalLogic,
+								Type: dsddtv1.FloatType,
+								Image: &image,
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	dtName := "example-dt"
+
+	twin := dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: dtName,
+		},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+			},
+		},
+	}
+
+	actual, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+
+	if err != nil {
+		t.Errorf("error while rendering DT %s", err)
+	}
+
+	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
+		Name: fmt.Sprintf("%s-speed-logic", dtName),
+		Image: image,
+		Env: []v1.EnvVar{
+			v1.EnvVar{
+				Name: renderer.DSDDT_TOPIC_KEY,
+				Value: fmt.Sprintf("/%s/computed/speed", dtName),
+			},
+			v1.EnvVar{
+				Name: renderer.DSDDT_CONFIG_KEY,
+				Value: "TODO",
+			},
+		},
+	}}}
+	if diff := cmp.Diff(expected, (*actual)[0]); diff != "" {
+		t.Errorf("users differ (-want +got):\n%s", diff)
 	}
 }

@@ -73,6 +73,23 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 				},
 			}
 			pods = append(pods, evaluatorPod)
+		} else if property.Source.Kind == kdtv1.SourceExternalLogic {
+			logicPod := v1.PodSpec{
+				Containers: []v1.Container{
+					{
+						Name:  dt.Name + "-" + property.Name + "-logic",
+						Image: *property.Source.Image,
+						Env: []v1.EnvVar{{
+							Name:  DSDDT_TOPIC_KEY,
+							Value: topicsMap[property.Name],
+						}, {
+							Name: DSDDT_CONFIG_KEY,
+							Value: "TODO",
+						}},
+					},
+				},
+			}
+			pods = append(pods, logicPod)
 		}
 	}
 
