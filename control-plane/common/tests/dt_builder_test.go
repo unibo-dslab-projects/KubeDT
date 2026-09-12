@@ -8,7 +8,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/renderer"
+	"unibo-dslab-projects.github.io/dsddt/common/builder"
 )
 
 var basicTemplate = dsddtv1.Template{
@@ -54,7 +54,7 @@ func TestUnfilledSlotErrors(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Errorf("expecting error due to unfilled slot")
@@ -91,7 +91,7 @@ func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected an error due to a non-existing reference")
@@ -123,7 +123,7 @@ func TestUnknownSourceReferenced(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -177,7 +177,7 @@ func TestSimpleDigitalTwin(t *testing.T) {
 					Image: "busybox:1.36",
 					Env: []v1.EnvVar{
 						{
-							Name:  renderer.DSDDT_CONFIG_KEY,
+							Name:  builder.DSDDT_CONFIG_KEY,
 							Value: "ChcKBXNwZWVkEg4vZXhhbXBsZS9zcGVlZA==",
 						},
 					},
@@ -185,7 +185,7 @@ func TestSimpleDigitalTwin(t *testing.T) {
 			},
 		},
 	}
-	actual, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	actual, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err != nil {
 		t.Errorf("twin rendering error: %s", err)
@@ -236,7 +236,7 @@ func TestSourceTypeMismatch(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -267,7 +267,7 @@ func TestInvalidSourceIdentifier(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -301,7 +301,7 @@ func TestUnknownDTIncluded(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -336,7 +336,7 @@ func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
 	}
 
 	twin := mockProvider.digitalTwins["other"]
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -400,7 +400,7 @@ func TestReferencedButNotIncludedDT(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -464,7 +464,7 @@ func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -542,7 +542,7 @@ func TestReferencedDTTypeMismatch(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -612,7 +612,7 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 		},
 	}
 
-	_, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	_, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err == nil {
 		t.Error("expected error")
@@ -655,7 +655,7 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 		},
 	}
 
-	actual, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	actual, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err != nil {
 		t.Errorf("error while rendering DT %s", err)
@@ -667,11 +667,11 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 		Image: image,
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name: renderer.DSDDT_TOPIC_KEY,
+				Name: builder.DSDDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed", dtName),
 			},
 			v1.EnvVar{
-				Name: renderer.DSDDT_CONFIG_KEY,
+				Name: builder.DSDDT_CONFIG_KEY,
 				Value: "TODO",
 			},
 		},
@@ -743,7 +743,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		},
 	}
 
-	actual, err := renderer.RenderDigitalTwin(&mockProvider, twin)
+	actual, err := builder.RenderDigitalTwin(&mockProvider, twin)
 
 	if err != nil {
 		t.Errorf("error while rendering DT %s", err)
@@ -755,11 +755,11 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		Image: "busybox:latest",
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name: renderer.DSDDT_CONFIG_KEY,
+				Name: builder.DSDDT_CONFIG_KEY,
 				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDI=",
 			},
 			v1.EnvVar{
-				Name: renderer.DSDDT_TOPIC_KEY,
+				Name: builder.DSDDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed_over_limit", dtName),
 			},
 		},

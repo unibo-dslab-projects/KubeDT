@@ -7,7 +7,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/renderer"
+	"unibo-dslab-projects.github.io/dsddt/common/builder"
 )
 
 func TestMqttSource(t *testing.T) {
@@ -39,18 +39,18 @@ func TestMqttSource(t *testing.T) {
 				Image: "busybox:1.36",
 				Env: []v1.EnvVar{
 					{
-						Name:  renderer.DSDDT_CONFIG_KEY,
+						Name:  builder.DSDDT_CONFIG_KEY,
 						Value: "ChBtcXR0LmV4YW1wbGUuY29tUgYKBHRlc3Q=",
 					},
 					{
-						Name:  renderer.DSDDT_TOPIC_KEY,
+						Name:  builder.DSDDT_TOPIC_KEY,
 						Value: "/" + sourceName,
 					},
 				},
 			},
 		},
 	}
-	actual := renderer.RenderSource(&mockProvider, &source)
+	actual := builder.RenderSource(&mockProvider, &source)
 
 	if diff := cmp.Diff(expected, actual); diff != "" {
 		t.Errorf("users differ (-want +got):\n%s", diff)
