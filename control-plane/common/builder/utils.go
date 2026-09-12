@@ -1,4 +1,4 @@
-package renderer
+package builder
 
 import (
 	"encoding/base64"
