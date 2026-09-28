@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,24 +27,16 @@ func walk(base string, provider *StaticProvider) {
 	}
 }
 
-func logErrorOrPanic(err error) {
-	_, err = fmt.Fprintf(os.Stderr, "%s\n", err)
-	if err != nil {
-		panic(err)
-	}
-}
-
 func parseAndSave(filename string, provider *StaticProvider) {
 	file, err := os.ReadFile(filename)
 	if err != nil {
-		logErrorOrPanic(err)
+		log.Fatal(err)
 		return
 	}
 	meta := metav1.TypeMeta{}
 	err = yaml.Unmarshal(file, &meta)
 	if err != nil {
-		logErrorOrPanic(err)
-		return
+		fmt.Printf("Skipping %s: %s\n", filename, err)
 	}
 	if meta.APIVersion == "dsddt.unibo-dslab-projects.github.io/v1" {
 		switch meta.Kind {
@@ -51,8 +44,7 @@ func parseAndSave(filename string, provider *StaticProvider) {
 			template := dsddtv1.Template{}
 			err := yaml.Unmarshal(file, &template)
 			if err != nil {
-				logErrorOrPanic(err)
-				return
+				log.Fatal(err)
 			}
 			provider.templates[template.Name] = template
 			break
@@ -60,8 +52,7 @@ func parseAndSave(filename string, provider *StaticProvider) {
 			source := dsddtv1.Source{}
 			err := yaml.Unmarshal(file, &source)
 			if err != nil {
-				logErrorOrPanic(err)
-				return
+				log.Fatal(err)
 			}
 			provider.sources[source.Name] = source
 			break
@@ -69,8 +60,7 @@ func parseAndSave(filename string, provider *StaticProvider) {
 			digitalTwin := dsddtv1.DigitalTwin{}
 			err := yaml.Unmarshal(file, &digitalTwin)
 			if err != nil {
-				logErrorOrPanic(err)
-				return
+				log.Fatal(err)
 			}
 			provider.digitalTwins[digitalTwin.Name] = digitalTwin
 			break
