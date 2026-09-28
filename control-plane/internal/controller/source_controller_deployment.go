@@ -13,7 +13,7 @@ import (
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/renderer"
+	"unibo-dslab-projects.github.io/dsddt/common/builder"
 )
 
 func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controllerruntime.Request, log logr.Logger, source dsddtv1.Source) (controllerruntime.Result, error) {
@@ -108,7 +108,7 @@ func deploymentForSource(src *dsddtv1.Source) *appsv1.Deployment {
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: labels,
 				},
-				Spec: renderer.RenderSource(&src.Spec, sourceBaseTopic(src)),
+				Spec: builder.RenderSource(nil, src),
 			},
 		},
 	}

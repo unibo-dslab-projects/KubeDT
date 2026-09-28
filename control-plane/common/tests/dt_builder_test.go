@@ -631,8 +631,8 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 							Name:    "speed",
 							Exposed: true,
 							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceExternalLogic,
-								Type: dsddtv1.FloatType,
+								Kind:  dsddtv1.SourceExternalLogic,
+								Type:  dsddtv1.FloatType,
 								Image: &image,
 							},
 						},
@@ -663,15 +663,15 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 	}
 
 	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
-		Name: fmt.Sprintf("%s-speed-logic", dtName),
+		Name:  fmt.Sprintf("%s-speed-logic", dtName),
 		Image: image,
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name: builder.DSDDT_TOPIC_KEY,
+				Name:  builder.DSDDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed", dtName),
 			},
 			v1.EnvVar{
-				Name: builder.DSDDT_CONFIG_KEY,
+				Name:  builder.DSDDT_CONFIG_KEY,
 				Value: "TODO",
 			},
 		},
@@ -728,7 +728,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 	}
 
 	dtName := "example-dt"
- 
+
 	twin := dsddtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
@@ -751,15 +751,15 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 	}
 
 	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
-		Name: fmt.Sprintf("%s-speed_over_limit-evaluator", dtName),
+		Name:  fmt.Sprintf("%s-speed_over_limit-evaluator", dtName),
 		Image: "busybox:latest",
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name: builder.DSDDT_CONFIG_KEY,
+				Name:  builder.DSDDT_CONFIG_KEY,
 				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDI=",
 			},
 			v1.EnvVar{
-				Name: builder.DSDDT_TOPIC_KEY,
+				Name:  builder.DSDDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed_over_limit", dtName),
 			},
 		},

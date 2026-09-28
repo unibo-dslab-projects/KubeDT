@@ -49,8 +49,16 @@ spec:
                           - ExternalLogic
                           - Expression
                           type: string
+                        type:
+                          enum:
+                          - Int
+                          - Float
+                          - Boolean
+                          - String
+                          type: string
                       required:
                       - kind
+                      - type
                       type: object
                     unit:
                       type: string

@@ -10,7 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	controllerruntime "sigs.k8s.io/controller-runtime"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/renderer"
+	"unibo-dslab-projects.github.io/dsddt/common/builder"
 )
 
 func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerruntime.Request, log logr.Logger, source dsddtv1.Source) (controllerruntime.Result, error) {
@@ -70,7 +70,7 @@ func cronjobForSource(src *dsddtv1.Source) *batchv1.CronJob {
 		Spec: createCronJob(src.Spec.ConnectionOptions.JobSpec, batchv1.JobTemplateSpec{
 			Spec: batchv1.JobSpec{
 				Template: v1.PodTemplateSpec{
-					Spec: renderer.RenderSource(&src.Spec, sourceBaseTopic(src)),
+					Spec: builder.RenderSource(nil, src),
 				},
 			},
 		}),
