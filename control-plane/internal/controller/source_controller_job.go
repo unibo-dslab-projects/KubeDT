@@ -10,11 +10,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	controllerruntime "sigs.k8s.io/controller-runtime"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	"unibo-dslab-projects.github.io/dsddt/common"
 	"unibo-dslab-projects.github.io/dsddt/common/builder"
 )
 
-func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerruntime.Request, log logr.Logger, source dsddtv1.Source) (controllerruntime.Result, error) {
-	desired := cronjobForSource(&source)
+func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source dsddtv1.Source) (controllerruntime.Result, error) {
+	desired := cronjobForSource(provider, &source)
 
 	if err := controllerruntime.SetControllerReference(&source, desired, r.Scheme); err != nil {
 		log.Error(err, "Failed to set owner reference on CronJob")
@@ -55,7 +56,7 @@ func createCronJob(spec *dsddtv1.CronJobSpec, templateSpec batchv1.JobTemplateSp
 
 // deploymentForSource builds a Deployment object for a Source.
 // Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or "busybox".
-func cronjobForSource(src *dsddtv1.Source) *batchv1.CronJob {
+func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) *batchv1.CronJob {
 	labels := map[string]string{
 		"app":    "source",
 		"source": src.Name,
@@ -70,7 +71,7 @@ func cronjobForSource(src *dsddtv1.Source) *batchv1.CronJob {
 		Spec: createCronJob(src.Spec.ConnectionOptions.JobSpec, batchv1.JobTemplateSpec{
 			Spec: batchv1.JobSpec{
 				Template: v1.PodTemplateSpec{
-					Spec: builder.RenderSource(nil, src),
+					Spec: builder.RenderSource(provider, src),
 				},
 			},
 		}),

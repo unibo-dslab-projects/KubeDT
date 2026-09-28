@@ -20,12 +20,10 @@ import (
 	"context"
 
 	appsv1 "k8s.io/api/apps/v1"
-	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -46,16 +44,6 @@ type SourceReconciler struct {
 // +kubebuilder:rbac:groups=apps,resources=deployments/status,verbs=get
 // +kubebuilder:rbac:groups=core,resources=secrets,verbs=get
 // +kubebuilder:rbac:groups=batch,resources=cronjobs,verbs=get;list;watch;create;update;patch;delete
-
-func (r *SourceReconciler) getSecret(ctx context.Context, name string, namespace string) *v1.Secret {
-	var secret v1.Secret
-	err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: namespace}, &secret)
-	if err != nil {
-		return nil
-	} else {
-		return &secret
-	}
-}
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -101,22 +89,12 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 			return ctrl.Result{}, err
 		}
 	}
-	// Resolve secret key refs
-	if source.Spec.ConnectionOptions.Username != nil {
-		source.Spec.ConnectionOptions.Username.Value = source.Spec.ConnectionOptions.Username.Resolve(func(secretName string) *v1.Secret {
-			return r.getSecret(ctx, secretName, req.Namespace)
-		})
-	}
-	if source.Spec.ConnectionOptions.Password != nil {
-		source.Spec.ConnectionOptions.Password.Value = source.Spec.ConnectionOptions.Password.Resolve(func(secretName string) *v1.Secret {
-			return r.getSecret(ctx, secretName, req.Namespace)
-		})
-	}
+	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace)
 
 	if source.Spec.Protocol.IsBatch() {
-		return r.reconcileCronJob(ctx, req, log, source)
+		return r.reconcileCronJob(ctx, req, log, provider, source)
 	} else {
-		return r.reconcileDeployment(ctx, req, log, source)
+		return r.reconcileDeployment(ctx, req, log, provider, source)
 	}
 }
 
