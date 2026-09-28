@@ -37,4 +37,4 @@ spec:
       source:
         kind: Expression
         type: Boolean
-        expression: pressure-next-10m < 50
+        expression: "{{pressure-next-10m}} < 50"

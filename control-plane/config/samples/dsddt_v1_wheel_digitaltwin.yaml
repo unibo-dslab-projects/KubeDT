@@ -10,7 +10,7 @@ spec:
     name: wheel
     with:
       air-pressure: source-sample/pressure
-      revolutions: source-sample/rpms
+      revolutions: source-sample/revolutions
       engine-revolutions: includes/engine.revolutions
   includes:
     - engine

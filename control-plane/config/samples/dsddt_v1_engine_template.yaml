@@ -1,0 +1,15 @@
+apiVersion: dsddt.unibo-dslab-projects.github.io/v1
+kind: Template
+metadata:
+  labels:
+    app.kubernetes.io/name: k8s
+    app.kubernetes.io/managed-by: kustomize
+  name: engine
+spec:
+  properties:
+    - name: rpm
+      exposed: true
+      unit: rpm
+      source:
+        kind: Slot
+        type: Int

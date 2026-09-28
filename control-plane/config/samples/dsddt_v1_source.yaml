@@ -23,3 +23,6 @@ spec:
     - name: pressure
       unit: "hPa"
       type: Int
+    - name: revolutions
+      unit: "rpm"
+      type: Int

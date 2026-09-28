@@ -1,0 +1,12 @@
+apiVersion: dsddt.unibo-dslab-projects.github.io/v1
+kind: DigitalTwin
+metadata:
+  labels:
+    app.kubernetes.io/name: k8s
+    app.kubernetes.io/managed-by: kustomize
+  name: engine
+spec:
+  template:
+    name: engine
+    with:
+      rpm: source-sample/pressure
