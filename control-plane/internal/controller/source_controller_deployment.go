@@ -38,14 +38,7 @@ func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controll
 	}
 
 	// If deployment is available, mark Source as ready
-	available := false
-	for _, cond := range current.Status.Conditions {
-		if cond.Type == appsv1.DeploymentAvailable && cond.Status == v1.ConditionTrue {
-			available = true
-			break
-		}
-	}
-	if available {
+	if isDeploymentAvailable(&current) {
 		meta.SetStatusCondition(&source.Status.Conditions, metav1.Condition{
 			Type:    typeAvailable,
 			Status:  metav1.ConditionTrue,

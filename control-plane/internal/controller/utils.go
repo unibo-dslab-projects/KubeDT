@@ -5,6 +5,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
+	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -36,4 +37,14 @@ func upsertCronJob(ctx context.Context, c client.Client, desired *batchv1.CronJo
 	}
 	existing.Spec = desired.Spec
 	return c.Update(ctx, &existing)
+}
+
+// isDeploymentAvailable reports whether the Deployment has the Available condition set to true.
+func isDeploymentAvailable(deployment *appsv1.Deployment) bool {
+	for _, cond := range deployment.Status.Conditions {
+		if cond.Type == appsv1.DeploymentAvailable && cond.Status == v1.ConditionTrue {
+			return true
+		}
+	}
+	return false
 }
