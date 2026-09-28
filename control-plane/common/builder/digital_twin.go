@@ -31,7 +31,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
 			v := expressions.ExpressionVisitorImpl{Variables: typingInfo}
-			ast, err := parseExpression(*property.Source.Expression, v)
+			ast, err := parseExpression(*property.Source.Expression, &v)
 			if err != nil {
 				return nil, err
 			}
@@ -83,7 +83,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 							Name:  DSDDT_TOPIC_KEY,
 							Value: topicsMap[property.Name],
 						}, {
-							Name: DSDDT_CONFIG_KEY,
+							Name:  DSDDT_CONFIG_KEY,
 							Value: "TODO",
 						}},
 					},
@@ -93,7 +93,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 		}
 	}
 
-	providedProperties :=  make(map[string]string) // Map between properties and their topics
+	providedProperties := make(map[string]string) // Map between properties and their topics
 	propertiesList := make([]*protoconfig.DigitalTwinConfiguration_Property, 0)
 	for _, property := range template.Spec.Properties {
 		if property.Exposed {
@@ -113,12 +113,12 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	// TODO instantiate DT
 	pods = append(pods, v1.PodSpec{
 		Containers: []v1.Container{
-			v1.Container{
-				Name: "digitaltwin",
+			{
+				Name:  "digitaltwin",
 				Image: "busybox:1.36",
 				Env: []v1.EnvVar{
-					v1.EnvVar{
-						Name: DSDDT_CONFIG_KEY,
+					{
+						Name:  DSDDT_CONFIG_KEY,
 						Value: config,
 					},
 				},
