@@ -3,22 +3,80 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 
+	"github.com/ghodss/yaml"
 	v1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
 )
 
-func walk(base string) {
+func walk(base string, provider *StaticProvider) {
 	content, _ := os.ReadDir(base)
 	regex, _ := regexp.Compile(`\.ya?ml$`)
 	for _, entry := range content {
 		if entry.IsDir() {
-			path := fmt.Sprintf("%s%c%s", base, os.PathSeparator, entry.Name())
-			walk(path)
+			path := filepath.Join(base, entry.Name())
+			walk(path, provider)
 		} else if regex.MatchString(entry.Name()) {
-			fmt.Printf("%s%c%s\n", base, os.PathSeparator, entry.Name())
+			filename := filepath.Join(base, entry.Name())
+			parseAndSave(filename, provider)
 		}
+	}
+}
+
+func logErrorOrPanic(err error) {
+	_, err = fmt.Fprintf(os.Stderr, "%s\n", err)
+	if err != nil {
+		panic(err)
+	}
+}
+
+func parseAndSave(filename string, provider *StaticProvider) {
+	file, err := os.ReadFile(filename)
+	if err != nil {
+		logErrorOrPanic(err)
+		return
+	}
+	meta := metav1.TypeMeta{}
+	err = yaml.Unmarshal(file, &meta)
+	if err != nil {
+		logErrorOrPanic(err)
+		return
+	}
+	if meta.APIVersion == "dsddt.unibo-dslab-projects.github.io/v1" {
+		switch meta.Kind {
+		case "Template":
+			template := dsddtv1.Template{}
+			err := yaml.Unmarshal(file, &template)
+			if err != nil {
+				logErrorOrPanic(err)
+				return
+			}
+			provider.templates[template.Name] = template
+			break
+		case "Source":
+			source := dsddtv1.Source{}
+			err := yaml.Unmarshal(file, &source)
+			if err != nil {
+				logErrorOrPanic(err)
+				return
+			}
+			provider.sources[source.Name] = source
+			break
+		case "DigitalTwin":
+			digitalTwin := dsddtv1.DigitalTwin{}
+			err := yaml.Unmarshal(file, &digitalTwin)
+			if err != nil {
+				logErrorOrPanic(err)
+				return
+			}
+			provider.digitalTwins[digitalTwin.Name] = digitalTwin
+			break
+		}
+	} else {
+		fmt.Printf("Skipping %s\n", filename)
 	}
 }
 
@@ -50,7 +108,7 @@ func (s StaticProvider) GetSource(name string) (*dsddtv1.Source, error) {
 		return &t, nil
 	}
 
-	return nil, fmt.Errorf("digitalTwin not found")
+	return nil, fmt.Errorf("source not found")
 }
 
 func (s StaticProvider) GetSecret(name string) *v1.Secret {
@@ -58,7 +116,11 @@ func (s StaticProvider) GetSecret(name string) *v1.Secret {
 }
 
 func CreateStaticProvider() StaticProvider {
-	staticProvider := StaticProvider{}
-	walk(".")
+	staticProvider := StaticProvider{
+		digitalTwins: make(map[string]dsddtv1.DigitalTwin),
+		templates:    make(map[string]dsddtv1.Template),
+		sources:      make(map[string]dsddtv1.Source),
+	}
+	walk(".", &staticProvider)
 	return staticProvider
 }
