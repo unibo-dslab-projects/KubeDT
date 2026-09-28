@@ -23,7 +23,7 @@ spec:
       exposed: true
       source:
         kind: Expression
-        expression: {{revolutions}} > 300
+        expression: "{{revolutions}} > 300"
         type: Boolean
     - name: pressure-next-10m
       unit: hPa
