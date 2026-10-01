@@ -7792,6 +7792,7 @@ spec:
                 - MQTT
                 - Custom
                 - CustomPolling
+                - HTTPPolling
                 type: string
               provides:
                 items:

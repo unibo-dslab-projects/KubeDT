@@ -5,7 +5,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 )
 
-// +kubebuilder:validation:Enum=MQTT;Custom;CustomPolling
+// +kubebuilder:validation:Enum=MQTT;Custom;CustomPolling;HTTPPolling
 type Protocol string
 
 const (
