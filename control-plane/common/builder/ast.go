@@ -1,4 +1,4 @@
-package controller
+package builder
 
 import (
 	"errors"
@@ -25,7 +25,7 @@ func (l *LoggingErrorListener) ReportAttemptingFullContext(_ antlr.Parser, _ *an
 func (l *LoggingErrorListener) ReportContextSensitivity(_ antlr.Parser, _ *antlr.DFA, _, _, _ int, _ *antlr.ATNConfigSet) {
 }
 
-func parseExpression(expression string, v expressions.ExpressionVisitorImpl) (*proto.Expression, error) {
+func parseExpression(expression string, v *expressions.ExpressionVisitorImpl) (*proto.Expression, error) {
 	is := antlr.NewInputStream(expression)
 
 	// Create the Lexer

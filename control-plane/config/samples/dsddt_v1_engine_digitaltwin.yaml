@@ -4,13 +4,9 @@ metadata:
   labels:
     app.kubernetes.io/name: k8s
     app.kubernetes.io/managed-by: kustomize
-  name: bus
+  name: engine
 spec:
   template:
-    name: wheel
+    name: engine
     with:
-      air-pressure: source-sample/pressure
-      revolutions: source-sample/rpms
-      engine-revolutions: includes/engine.revolutions
-  includes:
-    - engine
+      rpm: source-sample/pressure

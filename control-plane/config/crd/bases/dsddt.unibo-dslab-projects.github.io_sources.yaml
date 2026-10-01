@@ -7782,21 +7782,35 @@ spec:
                 required:
                 - host
                 type: object
+              parsingStrategy:
+                enum:
+                - SingleValue
+                - JsonObject
+                type: string
               protocol:
                 enum:
                 - MQTT
                 - Custom
                 - CustomPolling
+                - HTTPPolling
                 type: string
               provides:
                 items:
                   properties:
                     name:
                       type: string
+                    type:
+                      enum:
+                      - Int
+                      - Float
+                      - Boolean
+                      - String
+                      type: string
                     unit:
                       type: string
                   required:
                   - name
+                  - type
                   - unit
                   type: object
                 type: array
