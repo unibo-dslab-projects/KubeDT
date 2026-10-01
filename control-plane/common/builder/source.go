@@ -40,9 +40,9 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 		}
 	} else if spec.ConnectionOptions.CustomPodSpec != nil {
 		encodedConfig, _ := SerializeForEnvVar(config.Build())
-		pod := spec.ConnectionOptions.CustomPodSpec.Spec
-		for _, c := range pod.Containers {
-			c.Env = append(c.Env, v1.EnvVar{
+		pod := *spec.ConnectionOptions.CustomPodSpec.Spec.DeepCopy()
+		for i := range pod.Containers {
+			pod.Containers[i].Env = append(pod.Containers[i].Env, v1.EnvVar{
 				Name:  DSDDT_CONFIG_KEY,
 				Value: encodedConfig,
 			}, v1.EnvVar{
@@ -75,9 +75,9 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 	} else if spec.ConnectionOptions.CustomJobSpec != nil {
 		encodedConfig, _ := SerializeForEnvVar(config.Build())
 
-		job := spec.ConnectionOptions.CustomJobSpec
-		for _, c := range job.Spec.Template.Spec.Containers {
-			c.Env = append(c.Env, v1.EnvVar{
+		job := spec.ConnectionOptions.CustomJobSpec.DeepCopy()
+		for i := range job.Spec.Template.Spec.Containers {
+			job.Spec.Template.Spec.Containers[i].Env = append(job.Spec.Template.Spec.Containers[i].Env, v1.EnvVar{
 				Name:  DSDDT_CONFIG_KEY,
 				Value: encodedConfig,
 			}, v1.EnvVar{
