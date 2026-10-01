@@ -5,7 +5,6 @@ import (
 
 	"github.com/go-logr/logr"
 	batchv1 "k8s.io/api/batch/v1"
-	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	controllerruntime "sigs.k8s.io/controller-runtime"
@@ -15,6 +14,22 @@ import (
 )
 
 func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source dsddtv1.Source) (controllerruntime.Result, error) {
+	if source.Spec.ConnectionOptions.JobSpec == nil {
+		// Retrying won't help until the user fixes the spec, so don't return an error
+		meta.SetStatusCondition(&source.Status.Conditions, metav1.Condition{
+			Type:    typeDegraded,
+			Status:  metav1.ConditionTrue,
+			Reason:  "MissingJobSpec",
+			Message: "Batch sources require connectionOptions.jobSpec",
+		})
+		if err := r.Status().Update(ctx, &source); err != nil {
+			log.Error(err, "Failed to update Source status after missing jobSpec")
+			return controllerruntime.Result{}, err
+		}
+		return controllerruntime.Result{}, nil
+	}
+	meta.RemoveStatusCondition(&source.Status.Conditions, typeDegraded)
+
 	desired := cronjobForSource(provider, &source)
 
 	if err := controllerruntime.SetControllerReference(&source, desired, r.Scheme); err != nil {
@@ -68,12 +83,6 @@ func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) *batc
 			Namespace: src.Namespace,
 			Labels:    labels,
 		},
-		Spec: createCronJob(src.Spec.ConnectionOptions.JobSpec, batchv1.JobTemplateSpec{
-			Spec: batchv1.JobSpec{
-				Template: v1.PodTemplateSpec{
-					Spec: builder.RenderSource(provider, src),
-				},
-			},
-		}),
+		Spec: createCronJob(src.Spec.ConnectionOptions.JobSpec, builder.RenderSourceJob(provider, src)),
 	}
 }

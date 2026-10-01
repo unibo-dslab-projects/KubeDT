@@ -1,6 +1,7 @@
 package builder
 
 import (
+	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	kdtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
 	"unibo-dslab-projects.github.io/dsddt/common"
@@ -75,9 +76,9 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 	} else if spec.ConnectionOptions.CustomJobSpec != nil {
 		encodedConfig, _ := SerializeForEnvVar(config.Build())
 
-		job := spec.ConnectionOptions.CustomJobSpec.DeepCopy()
-		for i := range job.Spec.Template.Spec.Containers {
-			job.Spec.Template.Spec.Containers[i].Env = append(job.Spec.Template.Spec.Containers[i].Env, v1.EnvVar{
+		pod := *spec.ConnectionOptions.CustomJobSpec.Spec.Template.Spec.DeepCopy()
+		for i := range pod.Containers {
+			pod.Containers[i].Env = append(pod.Containers[i].Env, v1.EnvVar{
 				Name:  DSDDT_CONFIG_KEY,
 				Value: encodedConfig,
 			}, v1.EnvVar{
@@ -85,8 +86,23 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 				Value: sourceBaseTopic(source),
 			})
 		}
-		return v1.PodSpec{Containers: job.Spec.Template.Spec.Containers}
+		return pod
 	}
 
 	panic("Unknown source type")
+}
+
+// RenderSourceJob renders the job template for a batch Source.
+// For a CustomJobSpec the job-level fields and template metadata are preserved;
+// the restart policy defaults to OnFailure, since Jobs reject Always.
+func RenderSourceJob(provider common.ConfigProvider, source *kdtv1.Source) batchv1.JobTemplateSpec {
+	var job batchv1.JobTemplateSpec
+	if source.Spec.ConnectionOptions.CustomJobSpec != nil {
+		job = *source.Spec.ConnectionOptions.CustomJobSpec.DeepCopy()
+	}
+	job.Spec.Template.Spec = RenderSource(provider, source)
+	if job.Spec.Template.Spec.RestartPolicy == "" {
+		job.Spec.Template.Spec.RestartPolicy = v1.RestartPolicyOnFailure
+	}
+	return job
 }
