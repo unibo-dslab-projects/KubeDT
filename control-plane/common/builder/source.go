@@ -85,6 +85,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 				Value: sourceBaseTopic(source),
 			})
 		}
+		return v1.PodSpec{Containers: job.Spec.Template.Spec.Containers}
 	}
 
 	panic("Unknown source type")
