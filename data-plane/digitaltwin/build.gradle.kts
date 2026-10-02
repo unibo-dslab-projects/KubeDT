@@ -29,3 +29,10 @@ repositories {
 application {
     mainClass = "eu.eutampieri.dsddt.digitaltwin.MainKt"
 }
+
+graalvmNative {
+    binaries.named("main") {
+        // Require at most SSE4.2 (x86-64-v3, with AVX/AVX2, is the default), so the image also runs on older CPUs
+        buildArgs.add("-march=x86-64-v2")
+    }
+}
