@@ -174,7 +174,7 @@ func TestSimpleDigitalTwin(t *testing.T) {
 			Containers: []v1.Container{
 				{
 					Name:  "digitaltwin",
-					Image: "busybox:1.36",
+					Image: builder.KubeDtImage("digitaltwin"),
 					Env: []v1.EnvVar{
 						{
 							Name:  builder.DSDDT_CONFIG_KEY,
@@ -620,7 +620,7 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 }
 
 func TestExternalLogicPrependsRequestedPod(t *testing.T) {
-	image := "busybox:latest"
+	image := "docker.io/eugeniotampieri/kubedt-digitaltwin:latest"
 
 	mockProvider := MockConfigProvider{
 		templates: map[string]dsddtv1.Template{
@@ -752,7 +752,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 
 	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
 		Name:  fmt.Sprintf("%s-speed_over_limit-evaluator", dtName),
-		Image: "busybox:latest",
+		Image: builder.KubeDtImage("application"),
 		Env: []v1.EnvVar{
 			v1.EnvVar{
 				Name:  builder.DSDDT_CONFIG_KEY,

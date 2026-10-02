@@ -38,7 +38,7 @@ func TestMqttSource(t *testing.T) {
 		Containers: []v1.Container{
 			{
 				Name:  "source",
-				Image: "busybox:1.36",
+				Image: builder.KubeDtImage("mqtt"),
 				Env: []v1.EnvVar{
 					{
 						Name:  builder.DSDDT_CONFIG_KEY,

@@ -61,7 +61,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 				Containers: []v1.Container{
 					{
 						Name:  dt.Name + "-" + property.Name + "-evaluator",
-						Image: "busybox:latest",
+						Image: KubeDtImage("application"), // FIXME why is the image named application?
 						Env: []v1.EnvVar{{
 							Name:  DSDDT_CONFIG_KEY,
 							Value: encodedContext,
@@ -115,7 +115,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 		Containers: []v1.Container{
 			{
 				Name:  "digitaltwin",
-				Image: "busybox:1.36",
+				Image: KubeDtImage("digitaltwin"),
 				Env: []v1.EnvVar{
 					{
 						Name:  DSDDT_CONFIG_KEY,

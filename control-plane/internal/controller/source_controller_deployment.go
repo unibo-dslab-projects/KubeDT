@@ -76,7 +76,7 @@ func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controll
 }
 
 // deploymentForSource builds a Deployment object for a Source.
-// Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or "busybox".
+// Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or the default digital twin image.
 func deploymentForSource(provider common.ConfigProvider, src *dsddtv1.Source) *appsv1.Deployment {
 	labels := map[string]string{
 		"app":    "source",

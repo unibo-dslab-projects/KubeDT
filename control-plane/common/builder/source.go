@@ -9,7 +9,6 @@ import (
 )
 
 func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSpec {
-	image := "busybox:1.36"
 	spec := &source.Spec
 
 	config := protoconfig.SourceConfiguration_builder{}
@@ -28,7 +27,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 			Containers: []v1.Container{
 				{
 					Name:  "source",
-					Image: image,
+					Image: KubeDtImage("mqtt"),
 					Env: []v1.EnvVar{{
 						Name:  DSDDT_CONFIG_KEY,
 						Value: encodedConfig,
@@ -62,7 +61,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 			Containers: []v1.Container{
 				{
 					Name:  "http-polling-cronjob",
-					Image: "busybox:latest",
+					Image: KubeDtImage("http-polling"),
 					Env: []v1.EnvVar{{
 						Name:  DSDDT_CONFIG_KEY,
 						Value: encodedConfig,

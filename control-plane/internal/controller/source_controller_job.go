@@ -70,7 +70,7 @@ func createCronJob(spec *dsddtv1.CronJobSpec, templateSpec batchv1.JobTemplateSp
 }
 
 // deploymentForSource builds a Deployment object for a Source.
-// Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or "busybox".
+// Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or the default digital twin image.
 func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) *batchv1.CronJob {
 	labels := map[string]string{
 		"app":    "source",
