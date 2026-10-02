@@ -12,7 +12,9 @@ import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.websocket.WebSockets
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
@@ -33,7 +35,7 @@ fun main() {
     val events = config.propertiesList
         .map { p -> bus.events("dsddt/" + p.topic).map { p to Event.parseFrom(it) } }
         .fold(emptyFlow<Pair<DigitalTwinConfiguration.Property, Event>>()) { accumulator, value -> merge(accumulator, value) }
-        .shareIn(MainScope(), SharingStarted.Lazily)
+        .shareIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Lazily)
 
     EventsSingleton.set(events)
 
