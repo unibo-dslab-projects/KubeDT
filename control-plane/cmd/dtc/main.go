@@ -9,11 +9,27 @@ import (
 	"unibo-dslab-projects.github.io/dsddt/common/renderer"
 )
 
+const brokerServiceName = "vernemq"
+const brokerComposeImage = "erlio/vernemq:latest"
+
 func main() {
 	provider := CreateStaticProvider()
 	project := compose.Project{
 		Services: make(compose.Services),
 	}
+
+	// Add VerneMQ broker service so all components can reach it by name.
+	brokerEnv := "on"
+	eula := "yes"
+	project.Services[brokerServiceName] = compose.ServiceConfig{
+		Name:  brokerServiceName,
+		Image: brokerComposeImage,
+		Environment: compose.MappingWithEquals{
+			"DOCKER_VERNEMQ_ALLOW_ANONYMOUS": &brokerEnv,
+			"DOCKER_VERNEMQ_ACCEPT_EULA":     &eula,
+		},
+	}
+
 	for s, spec := range provider.sources {
 		pod := builder.RenderSource(provider, &spec)
 		for _, svc := range renderer.ConvertToService(s, pod) {
