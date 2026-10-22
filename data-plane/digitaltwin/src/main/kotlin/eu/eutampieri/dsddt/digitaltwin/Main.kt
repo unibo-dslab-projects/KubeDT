@@ -29,7 +29,7 @@ fun main() {
     val (brokerHost, brokerPort) = getBroker()
     val bus = MqttEventBus(brokerHost, brokerPort.toUInt())
     val events = config.propertiesList
-        .map { p -> bus.events("dsddt/" + p.topic).map { p to Event.parseFrom(it) } }
+        .map { p -> bus.events(p.topic).map { p to Event.parseFrom(it) } }
         .fold(emptyFlow<Pair<DigitalTwinConfiguration.Property, Event>>()) { acc, v -> merge(acc, v) }
         .shareIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Lazily)
 
