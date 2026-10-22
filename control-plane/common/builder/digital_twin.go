@@ -3,6 +3,7 @@ package builder
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
@@ -24,7 +25,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	if err != nil {
 		return nil, err
 	}
-	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, *template)
+	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, *template, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -132,13 +133,18 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	return &pods, nil
 }
 
-func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.DigitalTwin, template kdtv1.Template) (TopicsMap, TypingInfo, error) {
+// computeTopicsMapAndTypingInfo resolves twin's includes recursively. including is the chain of
+// twins whose includes are being resolved, outermost first, and is used to reject inclusion cycles:
+// a cycle would otherwise recurse until the stack overflows, which kills the whole operator.
+func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.DigitalTwin, template kdtv1.Template, including []string) (TopicsMap, TypingInfo, error) {
 	includedTopicMaps := map[string]TopicsMap{}
 	includedTypingInfo := map[string]TypingInfo{}
+	chain := append(slices.Clone(including), twin.Name)
 
 	for _, name := range twin.Spec.Includes {
-		if name == twin.Name {
-			return nil, nil, errors.New(fmt.Sprintf("DigitalTwin %s includes itself", twin.Name))
+		if slices.Contains(chain, name) {
+			cycle := append(chain[slices.Index(chain, name):], name)
+			return nil, nil, fmt.Errorf("DigitalTwin inclusion cycle: %s", strings.Join(cycle, " -> "))
 		}
 		twin, err := provider.GetDigitalTwin(name)
 		if err != nil {
@@ -148,7 +154,7 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 		if err != nil {
 			return nil, nil, err
 		}
-		topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, *twin, *template)
+		topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, *twin, *template, chain)
 		if err != nil {
 			return nil, nil, err
 		}

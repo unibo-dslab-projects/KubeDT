@@ -2,6 +2,7 @@ package tests
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -787,5 +788,87 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 	expectedLabels := map[string]string{"template": "basic", "property": "speed_over_limit"}
 	if diff := cmp.Diff(expectedLabels, (*actual)[0].Labels); diff != "" {
 		t.Errorf("labels differ (-want +got):\n%s", diff)
+	}
+}
+
+// includingTwin is a twin with the basic template, filled from the "example" Source, that includes others.
+func includingTwin(name string, includes ...string) dsddtv1.DigitalTwin {
+	return dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{Name: name},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Includes: includes,
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{"speed": "example/speed"},
+			},
+		},
+	}
+}
+
+func inclusionProvider(twins ...dsddtv1.DigitalTwin) MockConfigProvider {
+	provider := MockConfigProvider{
+		templates: map[string]dsddtv1.Template{"basic": basicTemplate},
+		sources: map[string]dsddtv1.Source{
+			"example": {
+				ObjectMeta: metav1.ObjectMeta{Name: "example"},
+				Spec: dsddtv1.SourceSpec{
+					Provides: []dsddtv1.ProvidedMeasure{{Name: "speed", Unit: "m/s", Type: dsddtv1.FloatType}},
+				},
+			},
+		},
+		digitalTwins: map[string]dsddtv1.DigitalTwin{},
+	}
+	for _, twin := range twins {
+		provider.digitalTwins[twin.Name] = twin
+	}
+	return provider
+}
+
+func TestInclusionLoopForbiddenIndirectLoop(t *testing.T) {
+	provider := inclusionProvider(
+		includingTwin("a", "b"),
+		includingTwin("b", "c"),
+		includingTwin("c", "a"),
+	)
+
+	_, err := builder.RenderDigitalTwin(&provider, provider.digitalTwins["a"])
+
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if want := "a -> b -> c -> a"; !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not name the cycle %q", err, want)
+	}
+}
+
+func TestInclusionLoopReachedThroughAnotherTwin(t *testing.T) {
+	// "a" is not part of the cycle, but resolving it reaches the cycle b -> c -> b.
+	provider := inclusionProvider(
+		includingTwin("a", "b"),
+		includingTwin("b", "c"),
+		includingTwin("c", "b"),
+	)
+
+	_, err := builder.RenderDigitalTwin(&provider, provider.digitalTwins["a"])
+
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if want := "b -> c -> b"; !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not name the cycle %q", err, want)
+	}
+}
+
+func TestSharedInclusionIsNotALoop(t *testing.T) {
+	// a includes b and c, which both include d: d is reached twice, but there is no cycle.
+	provider := inclusionProvider(
+		includingTwin("a", "b", "c"),
+		includingTwin("b", "d"),
+		includingTwin("c", "d"),
+		includingTwin("d"),
+	)
+
+	if _, err := builder.RenderDigitalTwin(&provider, provider.digitalTwins["a"]); err != nil {
+		t.Errorf("unexpected error: %s", err)
 	}
 }
