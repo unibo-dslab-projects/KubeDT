@@ -91,6 +91,23 @@ class EventBuilderTest {
     }
 
     @Test
+    fun `value() returns an event with the given value - String`() {
+        val value = "example"
+        val event = EventBuilder.value(StringValue(value))()
+        assertEquals(value, event.stringValue)
+    }
+
+    @Test
+    fun `with() keeps a String value`() {
+        val event = EventBuilder.emptyEvent()
+            .with(EventBuilder.randomId)
+            .with(EventBuilder.value(StringValue("example")))
+            .with(EventBuilder.currentTimestamp)
+        assert(event.hasStringValue())
+        assertEquals("example", event.stringValue)
+    }
+
+    @Test
     fun `can set the end-to-end id`() {
         val old = EventBuilder.emptyEvent().with { EventBuilder.randomId() }
         val new = EventBuilder.emptyEvent().with { event{ endToEndId = old.id } }

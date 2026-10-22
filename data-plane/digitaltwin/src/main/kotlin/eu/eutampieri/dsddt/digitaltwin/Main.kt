@@ -4,6 +4,7 @@ import eu.eutampieri.dsddt.common.BooleanValue
 import eu.eutampieri.dsddt.common.DoubleValue
 import eu.eutampieri.dsddt.common.LongValue
 import eu.eutampieri.dsddt.common.MqttEventBus
+import eu.eutampieri.dsddt.common.StringValue
 import eu.eutampieri.dsddt.common.getBroker
 import eu.eutampieri.dsddt.common.getDigitalTwinConfig
 import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
@@ -46,8 +47,11 @@ fun main() {
                 storage.update(property.name, DoubleValue(event.doubleValue))
             } else if (event.hasBooleanValue()) {
                 storage.update(property.name, BooleanValue(event.booleanValue))
+            } else if (event.hasStringValue()) {
+                storage.update(property.name, StringValue(event.stringValue))
+            } else {
+                System.err.println("Unknown event received!")
             }
-            println(storage.entries.toString())
         }
     }
 }

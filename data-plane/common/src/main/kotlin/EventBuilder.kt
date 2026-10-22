@@ -35,12 +35,16 @@ fun Event.with(fn: EventSetter): Event {
             intValue = new.intValue
         } else if(new.hasBooleanValue()) {
             booleanValue = new.booleanValue
+        } else if(new.hasStringValue()) {
+            stringValue = new.stringValue
         } else if(old.hasDoubleValue()) {
             doubleValue = old.doubleValue
         } else if(old.hasIntValue()) {
             intValue = old.intValue
         } else if(old.hasBooleanValue()) {
             booleanValue = old.booleanValue
+        } else if(old.hasStringValue()) {
+            stringValue = old.stringValue
         }
         endToEndId = withFallback(new.endToEndId, old.endToEndId)
         timestamp = withFallback(new.timestamp, old.timestamp)
