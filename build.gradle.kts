@@ -9,6 +9,7 @@ val protobufVersion: String by extra("4.33.1")
 
 plugins {
     kotlin("jvm") version "2.2.20"
+    id("org.graalvm.buildtools.native") version "0.11.1" apply false
 }
 
 repositories {

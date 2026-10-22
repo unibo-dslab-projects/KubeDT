@@ -2,7 +2,7 @@ plugins {
     application
     kotlin("plugin.serialization") version "2.2.20"
     id("com.gradleup.shadow") version "9.3.0"
-    id("org.graalvm.buildtools.native") version "0.11.1"
+    id("org.graalvm.buildtools.native")
 }
 
 val protobufVersion: String by rootProject.extra
