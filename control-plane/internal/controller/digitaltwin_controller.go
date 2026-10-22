@@ -19,7 +19,6 @@ package controller
 import (
 	"context"
 	"maps"
-	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -207,13 +206,11 @@ func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *
 
 func deploymentForDigitalTwin(dt *dsddtv1.DigitalTwin, tmpl corev1.PodTemplateSpec) *appsv1.Deployment {
 	pod := tmpl.Spec
-	name := dt.Name
+	role := ""
 	if len(pod.Containers) > 0 {
-		name = pod.Containers[0].Name
-		if !strings.HasPrefix(name, dt.Name+"-") {
-			name = dt.Name + "-" + name
-		}
+		role = pod.Containers[0].Name
 	}
+	name := builder.WorkloadName(dt.Name, tmpl.Annotations[builder.PropertyAnnotation], role)
 	// The selector labels are immutable once the Deployment exists, so rendered labels are only
 	// added to the Deployment and pod metadata.
 	selector := map[string]string{

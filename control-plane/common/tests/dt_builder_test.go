@@ -670,7 +670,7 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 	}
 
 	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
-		Name:  fmt.Sprintf("%s-speed-logic", dtName),
+		Name:  "logic",
 		Image: image,
 		Env: []v1.EnvVar{
 			v1.EnvVar{
@@ -766,7 +766,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 	}
 
 	expected := v1.PodSpec{Containers: []v1.Container{v1.Container{
-		Name:  fmt.Sprintf("%s-speed_over_limit-evaluator", dtName),
+		Name:  "evaluator",
 		Image: builder.KubeDtImage("application"),
 		Env: []v1.EnvVar{
 			v1.EnvVar{

@@ -45,7 +45,8 @@ func main() {
 			log.Fatal(err)
 		}
 		for _, pod := range *pods {
-			for _, svc := range renderer.ConvertToService(s, pod.Spec) {
+			name := builder.WorkloadBase(s, pod.Annotations[builder.PropertyAnnotation], pod.Spec.Containers[0].Name)
+			for _, svc := range renderer.ConvertToService(name, pod.Spec) {
 				project.Services[svc.Name] = svc
 			}
 		}

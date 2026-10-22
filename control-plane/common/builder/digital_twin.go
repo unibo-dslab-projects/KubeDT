@@ -58,10 +58,10 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 			encodedContext, _ := SerializeForEnvVar(evaluationContext)
 
 			evaluatorPod := v1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: propertyLabels(dt, property.Name)},
+				ObjectMeta: propertyMeta(dt, property.Name),
 				Spec: v1.PodSpec{Containers: []v1.Container{
 					{
-						Name:  dt.Name + "-" + property.Name + "-evaluator",
+						Name:  "evaluator",
 						Image: KubeDtImage("application"),
 						Env: []v1.EnvVar{
 							{Name: DSDDT_CONFIG_KEY, Value: encodedContext},
@@ -74,10 +74,10 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 			pods = append(pods, evaluatorPod)
 		} else if property.Source.Kind == kdtv1.SourceExternalLogic {
 			logicPod := v1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: propertyLabels(dt, property.Name)},
+				ObjectMeta: propertyMeta(dt, property.Name),
 				Spec: v1.PodSpec{Containers: []v1.Container{
 					{
-						Name:  dt.Name + "-" + property.Name + "-logic",
+						Name:  "logic",
 						Image: *property.Source.Image,
 						Env: []v1.EnvVar{
 							{Name: DSDDT_TOPIC_KEY, Value: topicsMap[property.Name]},
@@ -273,12 +273,16 @@ func validateTemplate(template kdtv1.Template) error {
 
 // twinLabels returns the labels shared by every pod rendered for a DigitalTwin.
 func twinLabels(dt kdtv1.DigitalTwin) map[string]string {
-	return map[string]string{"template": dt.Spec.Template.Name}
+	return map[string]string{"template": labelValue(dt.Spec.Template.Name)}
 }
 
-// propertyLabels returns the labels for a pod computing a single property of a DigitalTwin.
-func propertyLabels(dt kdtv1.DigitalTwin, property string) map[string]string {
+// propertyMeta returns the labels and annotations for a pod computing a single property of a
+// DigitalTwin. The exact property name is in PropertyAnnotation, from which its workload is named.
+func propertyMeta(dt kdtv1.DigitalTwin, property string) metav1.ObjectMeta {
 	labels := twinLabels(dt)
-	labels["property"] = property
-	return labels
+	labels["property"] = labelValue(property)
+	return metav1.ObjectMeta{
+		Labels:      labels,
+		Annotations: map[string]string{PropertyAnnotation: property},
+	}
 }
