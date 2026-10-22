@@ -41,11 +41,11 @@ fun main() {
     runBlocking {
         events.collect { (property, event) ->
             if (event.hasIntValue()) {
-                storage.update(property.topic, LongValue(event.intValue))
+                storage.update(property.name, LongValue(event.intValue))
             } else if (event.hasDoubleValue()) {
-                storage.update(property.topic, DoubleValue(event.doubleValue))
+                storage.update(property.name, DoubleValue(event.doubleValue))
             } else if (event.hasBooleanValue()) {
-                storage.update(property.topic, BooleanValue(event.booleanValue))
+                storage.update(property.name, BooleanValue(event.booleanValue))
             }
             println(storage.entries.toString())
         }
