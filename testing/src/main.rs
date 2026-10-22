@@ -1,0 +1,262 @@
+mod bench;
+mod deploy;
+mod dtc;
+mod engine;
+mod fleet;
+mod launcher;
+mod manifests;
+mod report;
+mod stats;
+
+use std::path::PathBuf;
+
+use anyhow::Result;
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+/// Benchmark harness for DSDDT.
+///
+/// For every configuration it generates the CRDs (Template, Source, DigitalTwin)
+/// and deploys them, either rendered to a compose file by `dtc` (`compose`
+/// provider) or through the DSDDT operator (`k8s` provider, where the harness
+/// itself runs in the cluster as a Job). Every measurement is repeated `--runs` times on a fresh deployment and
+/// reported as mean ± stddev across runs.
+///
+/// Values are injected only through the MQTT single-value Source: the harness
+/// publishes plain integers on the Source's input topic and reads them back
+/// from each Digital Twin's WebSocket.
+#[derive(Parser, Debug)]
+#[command(version, about, args_override_self = true)]
+struct Cli {
+    #[command(flatten)]
+    global: GlobalOpts,
+
+    #[command(subcommand)]
+    test: TestCommand,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct GlobalOpts {
+    /// Where the system under test is deployed.
+    #[arg(long, value_enum, default_value_t = Provider::Compose, global = true)]
+    pub provider: Provider,
+
+    /// [compose] Container engine used for `compose`, `stats` and `pull`.
+    #[arg(long, value_enum, default_value_t = Engine::Podman, global = true)]
+    pub engine: Engine,
+
+    /// Number of repetitions of every configuration.
+    #[arg(long, default_value_t = 5, global = true)]
+    pub runs: usize,
+
+    /// [compose] Path to the DSDDT repository (used to build `dtc` if `--dtc` is not given).
+    #[arg(long, default_value = "../DSDDT", global = true)]
+    pub dsddt: PathBuf,
+
+    /// [compose] Path to a prebuilt `dtc` binary. If missing, it is built from
+    /// `<dsddt>/control-plane` inside a `golang` container.
+    #[arg(long, global = true)]
+    pub dtc: Option<PathBuf>,
+
+    /// [compose] Image tag baked into `dtc` at build time (`builder.ImageTag`).
+    #[arg(long, global = true)]
+    pub image_tag: Option<String>,
+
+    /// [compose] Rebuild `dtc` even if a cached binary exists.
+    #[arg(long, global = true)]
+    pub rebuild_dtc: bool,
+
+    /// Directory for generated manifests, compose files and results.
+    #[arg(long, default_value = "bench-out", global = true)]
+    pub work_dir: PathBuf,
+
+    /// Name of the MQTT broker service the Sources read from: deployed by
+    /// `dtc` on compose, by the harness (a bare mosquitto) on k8s.
+    /// Sources connect to it by this name and the harness publishes to it.
+    #[arg(long, default_value = "broker", global = true)]
+    pub broker_service: String,
+
+    /// [compose] Host port the broker is published on (the harness publishes here).
+    #[arg(long, default_value_t = 18830, global = true)]
+    pub broker_host_port: u16,
+
+    /// Port the Digital Twin listens on (container and Service port).
+    #[arg(long, default_value_t = 1234, global = true)]
+    pub dt_port: u16,
+
+    /// [compose] First host port for Digital Twins; DT `i` is published on `base + i`.
+    #[arg(long, default_value_t = 20000, global = true)]
+    pub host_port_base: u16,
+
+    /// Name of the measure provided by each Source.
+    #[arg(long, default_value = "data", global = true)]
+    pub measure: String,
+
+    /// Give up if the deployment has not converged within this many seconds.
+    #[arg(long, default_value_t = 600, global = true)]
+    pub converge_timeout: u64,
+
+    /// Interval between readiness probes sent to a not-yet-converged DT (ms).
+    #[arg(long, default_value_t = 250, global = true)]
+    pub probe_interval_ms: u64,
+
+    /// [compose] Skip pulling images before the first run.
+    #[arg(long, global = true)]
+    pub no_pull: bool,
+
+    /// Delay between two connection attempts to a DT's WebSocket (ms).
+    #[arg(long, default_value_t = 100, global = true)]
+    pub connect_retry_ms: u64,
+
+    /// Leave the last deployment running after the test.
+    #[arg(long, global = true)]
+    pub keep: bool,
+
+    /// [k8s] Image of this harness, run in the cluster as a Job.
+    #[arg(long, default_value = "docker.io/library/dsddt-bench:dev", global = true)]
+    pub agent_image: String,
+
+    /// [k8s] Pull policy of the harness image.
+    #[arg(long, default_value = "IfNotPresent", global = true)]
+    pub agent_pull_policy: String,
+
+    /// [k8s] Namespace of the harness Job.
+    #[arg(long, default_value = "dsddt-bench", global = true)]
+    pub agent_namespace: String,
+
+    /// [k8s] Namespace of the DSDDT operator (its pods are included in the
+    /// memory samples).
+    #[arg(long, default_value = "k8s-system", global = true)]
+    pub operator_namespace: String,
+
+    /// [k8s] Image of the anonymous MQTT broker the Sources read from.
+    #[arg(long, default_value = "docker.io/library/eclipse-mosquitto:2", global = true)]
+    pub broker_image: String,
+
+    /// [k8s] Cluster DNS domain.
+    #[arg(long, default_value = "cluster.local", global = true)]
+    pub cluster_domain: String,
+
+    /// Set by the launcher on the harness running inside the cluster.
+    #[arg(long, hide = true, global = true)]
+    pub in_cluster: bool,
+}
+
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    Compose,
+    K8s,
+}
+
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Docker,
+    Podman,
+}
+
+#[derive(Subcommand, Debug)]
+enum TestCommand {
+    /// End-to-end latency (MQTT publish -> WebSocket receive).
+    Latency {
+        #[command(subcommand)]
+        mode: LatencyMode,
+    },
+    /// Memory usage of the deployed containers.
+    Memory(MemoryArgs),
+    /// Time from deployment until every Digital Twin delivers data (and, on
+    /// k8s, until the operator reports every resource as Available).
+    Convergence(ConvergenceArgs),
+}
+
+#[derive(Subcommand, Debug)]
+pub enum LatencyMode {
+    /// One DT, one Source: send, wait for the echo on the WebSocket, repeat.
+    Throughput(ThroughputArgs),
+    /// N identical DTs, each receiving `--rate` messages per second.
+    Scale(ScaleArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct ThroughputArgs {
+    /// Duration of the measurement (s).
+    #[arg(long, default_value_t = 30)]
+    pub duration: u64,
+    /// Round trips discarded before measuring.
+    #[arg(long, default_value_t = 100)]
+    pub warmup: usize,
+    /// A message not received within this time is counted as lost (ms).
+    #[arg(long, default_value_t = 5000)]
+    pub timeout_ms: u64,
+}
+
+#[derive(Args, Debug)]
+pub struct ScaleArgs {
+    /// Numbers of Digital Twins to test, e.g. `10,100,1000`.
+    #[arg(long, value_delimiter = ',', default_value = "10,100,1000")]
+    pub dts: Vec<usize>,
+    /// Messages per second sent to each DT (spread evenly over the second).
+    #[arg(long, default_value_t = 1.0)]
+    pub rate: f64,
+    /// Duration of the measurement (s).
+    #[arg(long, default_value_t = 60)]
+    pub duration: u64,
+    /// Extra time to wait for in-flight messages after the last send (s).
+    #[arg(long, default_value_t = 5)]
+    pub grace: u64,
+}
+
+#[derive(Args, Debug)]
+pub struct MemoryArgs {
+    /// Numbers of Digital Twins to test, e.g. `1,10,100`.
+    #[arg(long, value_delimiter = ',', default_value = "1,10,100")]
+    pub dts: Vec<usize>,
+    /// Messages per second sent to each DT while sampling (0 = idle).
+    #[arg(long, default_value_t = 1.0)]
+    pub rate: f64,
+    /// Duration of the sampling window (s).
+    #[arg(long, default_value_t = 60)]
+    pub duration: u64,
+    /// Interval between two memory samples (s).
+    #[arg(long, default_value_t = 2)]
+    pub interval: u64,
+}
+
+#[derive(Args, Debug)]
+pub struct ConvergenceArgs {
+    /// Numbers of Digital Twins to test, e.g. `1,10,100`.
+    #[arg(long, value_delimiter = ',', default_value = "1,10,100")]
+    pub dts: Vec<usize>,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+    if cli.global.provider == Provider::K8s && !cli.global.in_cluster {
+        let report = launcher::run(&cli.global).await?;
+        return finish(&report, &cli.global);
+    }
+
+    let ctx = bench::Context::new(cli.global).await?;
+    let report = match cli.test {
+        TestCommand::Latency {
+            mode: LatencyMode::Throughput(args),
+        } => bench::latency::throughput(&ctx, &args).await?,
+        TestCommand::Latency {
+            mode: LatencyMode::Scale(args),
+        } => bench::latency::scale(&ctx, &args).await?,
+        TestCommand::Memory(args) => bench::memory::run(&ctx, &args).await?,
+        TestCommand::Convergence(args) => bench::convergence::run(&ctx, &args).await?,
+    };
+    if ctx.opts.in_cluster {
+        // Picked up by the launcher from the Job's logs.
+        println!("{} {}", launcher::REPORT_MARKER, serde_json::to_string(&report)?);
+        return Ok(());
+    }
+    finish(&report, &ctx.opts)
+}
+
+fn finish(report: &report::Report, opts: &GlobalOpts) -> Result<()> {
+    report.print();
+    let path = report.save(&opts.work_dir.join("results"))?;
+    println!("\nRaw results written to {}", path.display());
+    Ok(())
+}

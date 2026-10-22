@@ -1,0 +1,350 @@
+//! Deployment on Kubernetes through the DSDDT operator.
+//!
+//! This runs inside the cluster (see `launcher`), so the Services created by
+//! the operator are reached directly by their DNS names. Every run gets a
+//! fresh namespace that is deleted afterwards.
+//!
+//! Sources do not read from the operator's broker: every namespace gets its
+//! own bare mosquitto (anonymous, no persistence), where the harness publishes.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
+use tokio::sync::{Mutex, mpsc};
+use tokio::task::JoinHandle;
+
+use super::{BROKER_PORT, Endpoints};
+use crate::engine::run_checked;
+use crate::report::RunMetrics;
+use crate::stats::describe;
+use crate::{GlobalOpts, manifests};
+
+const GROUP: &str = "dsddt.unibo-dslab-projects.github.io";
+/// One line per watch event: `<name> <status of the Available condition>`.
+const AVAILABLE_JSONPATH: &str =
+    r#"jsonpath={.metadata.name}{" "}{.status.conditions[?(@.type=="Available")].status}{"\n"}"#;
+
+pub fn kubectl() -> Command {
+    let mut cmd = Command::new("kubectl");
+    cmd.kill_on_drop(true);
+    cmd
+}
+
+pub struct K8s {
+    n: usize,
+    pub namespace: String,
+    manifest: PathBuf,
+    broker_manifest: PathBuf,
+    broker_service: String,
+    dt_port: u16,
+    cluster_domain: String,
+    operator_namespace: String,
+    watch: Mutex<Option<AvailabilityWatch>>,
+}
+
+impl K8s {
+    pub fn prepare(opts: &GlobalOpts, n: usize) -> Result<Self> {
+        let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("k8s-dts-{n}")))?;
+        std::fs::create_dir_all(&dir)?;
+        let manifest = dir.join("resources.yaml");
+        manifests::write_multi(&manifest, n, &opts.broker_service, &opts.measure)?;
+        let broker_manifest = dir.join("broker.json");
+        let broker = broker_manifest_json(&opts.broker_service, &opts.broker_image);
+        std::fs::write(&broker_manifest, serde_json::to_vec_pretty(&broker)?)?;
+        Ok(K8s {
+            n,
+            namespace: format!("dsddt-bench-{n}"),
+            manifest,
+            broker_manifest,
+            broker_service: opts.broker_service.clone(),
+            dt_port: opts.dt_port,
+            cluster_domain: opts.cluster_domain.clone(),
+            operator_namespace: opts.operator_namespace.clone(),
+            watch: Mutex::new(None),
+        })
+    }
+
+    fn service_host(&self, service: &str) -> String {
+        format!("{service}.{}.svc.{}", self.namespace, self.cluster_domain)
+    }
+
+    pub fn endpoints(&self) -> Endpoints {
+        Endpoints {
+            broker: (self.service_host(&self.broker_service), BROKER_PORT),
+            dts: (0..self.n)
+                .map(|i| (self.service_host(&manifests::dt_name(i)), self.dt_port))
+                .collect(),
+        }
+    }
+
+    /// Creates the namespace and waits for the mosquitto the Sources read
+    /// from: it is test infrastructure, so it is not part of the measurements.
+    pub async fn setup(&self) -> Result<()> {
+        run_checked(kubectl().args(["create", "namespace", &self.namespace])).await?;
+        run_checked(
+            kubectl()
+                .args(["apply", "-n", &self.namespace, "-f"])
+                .arg(&self.broker_manifest),
+        )
+        .await?;
+        run_checked(kubectl().args([
+            "rollout",
+            "status",
+            &format!("deployment/{}", self.broker_service),
+            "-n",
+            &self.namespace,
+            "--timeout=5m",
+        ]))
+        .await
+        .context("waiting for the benchmark broker")?;
+        Ok(())
+    }
+
+    pub async fn up(&self) -> Result<()> {
+        *self.watch.lock().await = Some(AvailabilityWatch::start(&self.namespace)?);
+        run_checked(
+            kubectl()
+                .args(["apply", "-n", &self.namespace, "-f"])
+                .arg(&self.manifest),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn down(&self) -> Result<()> {
+        *self.watch.lock().await = None;
+        run_checked(kubectl().args([
+            "delete",
+            "namespace",
+            &self.namespace,
+            "--ignore-not-found",
+            "--wait=true",
+            "--timeout=10m",
+        ]))
+        .await?;
+        Ok(())
+    }
+
+    /// One memory sample (working set, from the metrics API) of every pod in
+    /// the namespace and of the operator's pods (prefixed with `operator:`).
+    /// The metrics API refreshes every ~15s, so consecutive samples may repeat.
+    pub async fn memory(&self) -> Result<Vec<(String, f64)>> {
+        let mut samples = pod_memory(&self.namespace, "").await?;
+        samples.extend(pod_memory(&self.operator_namespace, "operator:").await?);
+        Ok(samples)
+    }
+
+    /// Waits until every Source and DigitalTwin reports `Available=True` and
+    /// returns how long each kind took since `t0`.
+    pub async fn control_plane(&self, t0: Instant, timeout: Duration) -> Result<RunMetrics> {
+        let mut guard = self.watch.lock().await;
+        let watch = guard.as_mut().context("control plane watch not started")?;
+        let deadline = tokio::time::Instant::from(t0 + timeout);
+
+        let mut available: HashMap<(Kind, String), f64> = HashMap::new();
+        while available.len() < 2 * self.n {
+            match tokio::time::timeout_at(deadline, watch.events.recv()).await {
+                Ok(Some((kind, name, at))) => {
+                    available
+                        .entry((kind, name))
+                        .or_insert((at - t0).as_secs_f64());
+                }
+                Ok(None) => bail!("control plane watch ended unexpectedly"),
+                Err(_) => bail!(
+                    "{}/{} resources not Available within {}s",
+                    2 * self.n - available.len(),
+                    2 * self.n,
+                    timeout.as_secs()
+                ),
+            }
+        }
+        *guard = None;
+
+        let of = |k: Kind| -> Vec<f64> {
+            available
+                .iter()
+                .filter(|((kind, _), _)| *kind == k)
+                .map(|(_, t)| *t)
+                .collect()
+        };
+        let mut dts = of(Kind::DigitalTwin);
+        let sources = of(Kind::Source);
+        let max = |xs: &[f64]| xs.iter().copied().fold(0.0, f64::max);
+        let mut metrics = vec![
+            ("cp_available_s".to_string(), max(&dts).max(max(&sources))),
+            ("cp_dt_available_max_s".to_string(), max(&dts)),
+            ("cp_source_available_max_s".to_string(), max(&sources)),
+        ];
+        if self.n > 1 {
+            describe("cp_dt_available_s", &mut dts, &mut metrics);
+        }
+        Ok(metrics)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Kind {
+    Source,
+    DigitalTwin,
+}
+
+/// `kubectl get --watch` on Sources and DigitalTwins, reporting the first
+/// time each resource is seen with `Available=True`.
+struct AvailabilityWatch {
+    events: mpsc::UnboundedReceiver<(Kind, String, Instant)>,
+    // Killed on drop.
+    _children: Vec<Child>,
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl AvailabilityWatch {
+    fn start(namespace: &str) -> Result<Self> {
+        let (tx, events) = mpsc::unbounded_channel();
+        let mut children = Vec::new();
+        let mut tasks = Vec::new();
+        for (kind, resource) in [(Kind::Source, "sources"), (Kind::DigitalTwin, "digitaltwins")] {
+            let mut child = kubectl()
+                .args(["get", &format!("{resource}.{GROUP}"), "-n", namespace])
+                .args(["--watch", "-o", AVAILABLE_JSONPATH])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .context("starting kubectl watch")?;
+            let stdout = child.stdout.take().context("kubectl watch has no stdout")?;
+            let tx = tx.clone();
+            tasks.push(tokio::spawn(async move {
+                let mut lines = BufReader::new(stdout).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    let at = Instant::now();
+                    if let Some((name, status)) = line.split_once(' ')
+                        && status.trim() == "True"
+                    {
+                        let _ = tx.send((kind, name.to_string(), at));
+                    }
+                }
+            }));
+            children.push(child);
+        }
+        Ok(AvailabilityWatch {
+            events,
+            _children: children,
+            tasks,
+        })
+    }
+}
+
+impl Drop for AvailabilityWatch {
+    fn drop(&mut self) {
+        for t in &self.tasks {
+            t.abort();
+        }
+    }
+}
+
+/// Deployment and Service of a mosquitto accepting anonymous clients. The
+/// image ships `/mosquitto-no-auth.conf` (listener 1883, anonymous allowed).
+fn broker_manifest_json(name: &str, image: &str) -> serde_json::Value {
+    let labels = serde_json::json!({ "app": name });
+    serde_json::json!({
+        "apiVersion": "v1",
+        "kind": "List",
+        "items": [
+            {
+                "apiVersion": "apps/v1",
+                "kind": "Deployment",
+                "metadata": { "name": name, "labels": labels },
+                "spec": {
+                    "replicas": 1,
+                    "selector": { "matchLabels": labels },
+                    "template": {
+                        "metadata": { "labels": labels },
+                        "spec": {
+                            "containers": [{
+                                "name": "mosquitto",
+                                "image": image,
+                                "command": ["mosquitto", "-c", "/mosquitto-no-auth.conf"],
+                                "ports": [{ "name": "mqtt", "containerPort": BROKER_PORT }],
+                                "readinessProbe": {
+                                    "tcpSocket": { "port": BROKER_PORT },
+                                    "periodSeconds": 1
+                                }
+                            }]
+                        }
+                    }
+                }
+            },
+            {
+                "apiVersion": "v1",
+                "kind": "Service",
+                "metadata": { "name": name, "labels": labels },
+                "spec": {
+                    "selector": labels,
+                    "ports": [{ "name": "mqtt", "port": BROKER_PORT, "targetPort": BROKER_PORT }]
+                }
+            }
+        ]
+    })
+}
+
+async fn pod_memory(namespace: &str, prefix: &str) -> Result<Vec<(String, f64)>> {
+    let path = format!("/apis/metrics.k8s.io/v1beta1/namespaces/{namespace}/pods");
+    let out = run_checked(kubectl().args(["get", "--raw", &path])).await?;
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    let mut samples = Vec::new();
+    for pod in json["items"].as_array().into_iter().flatten() {
+        let pod_name = pod["metadata"]["name"].as_str().unwrap_or("?");
+        for c in pod["containers"].as_array().into_iter().flatten() {
+            let Some(mem) = c["usage"]["memory"].as_str() else {
+                continue;
+            };
+            let bytes = parse_quantity(mem).with_context(|| format!("parsing {mem:?}"))?;
+            let container = c["name"].as_str().unwrap_or("?");
+            samples.push((format!("{prefix}{pod_name}/{container}"), bytes));
+        }
+    }
+    Ok(samples)
+}
+
+/// Parses a Kubernetes resource quantity (`123456Ki`, `12M`, `1e3`, ...).
+fn parse_quantity(s: &str) -> Result<f64> {
+    let split = s
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+        .unwrap_or(s.len());
+    let (num, suffix) = s.split_at(split);
+    let value: f64 = num.parse()?;
+    let mult = match suffix {
+        "" => 1.0,
+        "m" => 1e-3,
+        "k" => 1e3,
+        "M" => 1e6,
+        "G" => 1e9,
+        "T" => 1e12,
+        "Ki" => 1024.0,
+        "Mi" => 1024.0 * 1024.0,
+        "Gi" => 1024.0 * 1024.0 * 1024.0,
+        "Ti" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        s if s.starts_with(['e', 'E']) => 10f64.powi(s[1..].parse()?),
+        other => bail!("unknown quantity suffix {other:?}"),
+    };
+    Ok(value * mult)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_quantity;
+
+    #[test]
+    fn quantities() {
+        assert_eq!(parse_quantity("2048Ki").unwrap(), 2048.0 * 1024.0);
+        assert_eq!(parse_quantity("3Mi").unwrap(), 3.0 * 1024.0 * 1024.0);
+        assert_eq!(parse_quantity("5M").unwrap(), 5e6);
+        assert_eq!(parse_quantity("1234").unwrap(), 1234.0);
+        assert_eq!(parse_quantity("2e3").unwrap(), 2000.0);
+        assert!(parse_quantity("1Xi").is_err());
+    }
+}

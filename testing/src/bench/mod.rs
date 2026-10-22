@@ -1,0 +1,203 @@
+pub mod convergence;
+pub mod latency;
+pub mod load;
+pub mod memory;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, anyhow, bail};
+use tokio::time::{MissedTickBehavior, interval, sleep_until};
+
+use crate::deploy::Deployment;
+use crate::fleet::Fleet;
+use crate::report::RunMetrics;
+use crate::stats::describe;
+use crate::{GlobalOpts, Provider, dtc};
+
+pub struct Context {
+    pub opts: GlobalOpts,
+    /// Only needed by the compose provider.
+    pub dtc: Option<PathBuf>,
+    pulled: Mutex<BTreeSet<String>>,
+}
+
+impl Context {
+    pub async fn new(opts: GlobalOpts) -> Result<Self> {
+        if opts.runs == 0 {
+            bail!("--runs must be at least 1");
+        }
+        std::fs::create_dir_all(&opts.work_dir)?;
+        let dtc = match opts.provider {
+            Provider::Compose => Some(dtc::ensure(&opts).await?),
+            Provider::K8s => None,
+        };
+        Ok(Context {
+            opts,
+            dtc,
+            pulled: Mutex::new(BTreeSet::new()),
+        })
+    }
+
+    async fn pull(&self, dep: &Deployment) -> Result<()> {
+        if self.opts.no_pull {
+            return Ok(());
+        }
+        for image in dep.images()? {
+            if self.pulled.lock().unwrap().contains(&image) {
+                continue;
+            }
+            eprintln!("Pulling {image} ...");
+            self.opts.engine.pull(&image).await?;
+            self.pulled.lock().unwrap().insert(image);
+        }
+        Ok(())
+    }
+}
+
+/// Deploys `n` DTs `--runs` times; on every fresh deployment waits for
+/// convergence and then runs `test`. Returns the metrics of every run
+/// (convergence metrics followed by the test's own).
+pub async fn repeat<F>(ctx: &Context, n: usize, mut test: F) -> Result<Vec<RunMetrics>>
+where
+    F: AsyncFnMut(&Deployment, &mut Fleet) -> Result<RunMetrics>,
+{
+    let dep = Deployment::prepare(ctx, n).await?;
+    ctx.pull(&dep).await?;
+    eprintln!("[dts={n}] {}", dep.describe());
+
+    let mut results = Vec::with_capacity(ctx.opts.runs);
+    for run in 0..ctx.opts.runs {
+        eprintln!("[dts={n}] run {}/{}", run + 1, ctx.opts.runs);
+        // Leftovers of an interrupted previous execution.
+        let _ = dep.down().await;
+
+        let res = tokio::select! {
+            r = one_run(ctx, &dep, run, &mut test) => r,
+            _ = shutdown_requested() => Err(anyhow!("interrupted")),
+        };
+
+        let keep = ctx.opts.keep && res.is_ok() && run + 1 == ctx.opts.runs;
+        if keep {
+            eprintln!("[dts={n}] leaving {} running", dep.describe());
+        } else if let Err(e) = dep.down().await {
+            eprintln!("warning: tearing down {}: {e:#}", dep.describe());
+        }
+        results.push(res?);
+    }
+    Ok(results)
+}
+
+/// Ctrl-C locally, SIGTERM when the Job running the harness is deleted.
+async fn shutdown_requested() {
+    use tokio::signal::unix::{SignalKind, signal};
+    match signal(SignalKind::terminate()) {
+        Ok(mut term) => {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = term.recv() => {}
+            }
+        }
+        Err(_) => {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    }
+}
+
+async fn one_run<F>(ctx: &Context, dep: &Deployment, run: usize, test: &mut F) -> Result<RunMetrics>
+where
+    F: AsyncFnMut(&Deployment, &mut Fleet) -> Result<RunMetrics>,
+{
+    dep.setup().await?;
+    let mut fleet = Fleet::start(&ctx.opts, &dep.endpoints(), run);
+    let t0 = Instant::now();
+    // `compose up -d` or `kubectl apply`.
+    dep.up().await?;
+    let deployed = t0.elapsed();
+
+    let mut metrics = vec![("deploy_s".to_string(), deployed.as_secs_f64())];
+    metrics.extend(converge(&ctx.opts, &mut fleet, t0).await?);
+    let timeout = Duration::from_secs(ctx.opts.converge_timeout);
+    metrics.extend(dep.control_plane(t0, timeout).await?);
+
+    // Let late probe echoes arrive before starting from a clean state.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    fleet.reset();
+
+    metrics.extend(test(dep, &mut fleet).await?);
+    Ok(metrics)
+}
+
+enum ConvergeEvent {
+    Timeout,
+    Connected(usize),
+    Delivered(usize, Instant),
+    Probe,
+}
+
+/// Waits until every DT has delivered at least one value on its WebSocket.
+///
+/// Once a DT's WebSocket accepts connections, a probe value is published to
+/// its Source every `--probe-interval-ms` until one comes back. The time from
+/// `t0` (just before `compose up`) to the first echo is that DT's
+/// convergence time.
+async fn converge(opts: &GlobalOpts, fleet: &mut Fleet, t0: Instant) -> Result<RunMetrics> {
+    let n = fleet.len();
+    let deadline = t0 + Duration::from_secs(opts.converge_timeout);
+    let mut ws_ready: Vec<Option<f64>> = vec![None; n];
+    let mut converged: Vec<Option<f64>> = vec![None; n];
+    let mut remaining = n;
+    let mut probe = interval(Duration::from_millis(opts.probe_interval_ms));
+    probe.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+    while remaining > 0 {
+        let event = tokio::select! {
+            _ = sleep_until(deadline.into()) => ConvergeEvent::Timeout,
+            Some(dt) = fleet.connected.recv() => ConvergeEvent::Connected(dt),
+            Some(d) = fleet.deliveries.recv() => ConvergeEvent::Delivered(d.dt, d.received),
+            _ = probe.tick() => ConvergeEvent::Probe,
+        };
+        match event {
+            ConvergeEvent::Timeout => bail!(
+                "{remaining}/{n} DTs not converged within {}s ({} WebSockets up)",
+                opts.converge_timeout,
+                ws_ready.iter().flatten().count()
+            ),
+            ConvergeEvent::Connected(dt) => {
+                if ws_ready[dt].is_none() {
+                    ws_ready[dt] = Some(t0.elapsed().as_secs_f64());
+                }
+                if converged[dt].is_none() {
+                    fleet.send(dt).await?;
+                }
+            }
+            ConvergeEvent::Delivered(dt, at) => {
+                if converged[dt].is_none() {
+                    converged[dt] = Some((at - t0).as_secs_f64());
+                    remaining -= 1;
+                }
+            }
+            ConvergeEvent::Probe => {
+                for dt in 0..n {
+                    if ws_ready[dt].is_some() && converged[dt].is_none() {
+                        fleet.send(dt).await?;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut ws: Vec<f64> = ws_ready.into_iter().flatten().collect();
+    let mut conv: Vec<f64> = converged.into_iter().flatten().collect();
+    ws.sort_by(f64::total_cmp);
+    let mut metrics = vec![
+        ("convergence_s".to_string(), conv.iter().copied().fold(0.0, f64::max)),
+        ("ws_ready_max_s".to_string(), ws.last().copied().unwrap_or(f64::NAN)),
+    ];
+    if n > 1 {
+        describe("dt_convergence_s", &mut conv, &mut metrics);
+    }
+    Ok(metrics)
+}
