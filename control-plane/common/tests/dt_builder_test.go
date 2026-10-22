@@ -1027,3 +1027,28 @@ func TestPropertyMissingWhatItsKindNeedsIsAnError(t *testing.T) {
 		})
 	}
 }
+
+func TestIncludedTwinOnlyOffersExposedProperties(t *testing.T) {
+	provider := inclusionProvider(includingTwin("inner"))
+	twin := slotTwin("includes/inner.speed")
+	twin.Spec.Includes = []string{"inner"}
+
+	if _, err := builder.RenderDigitalTwin(&provider, twin); err != nil {
+		t.Fatalf("exposed property: unexpected error: %s", err)
+	}
+
+	// The same property, no longer exposed by the included twin's Template.
+	hidden := provider.templates["basic"]
+	hidden.Name = "hidden"
+	hidden.Spec.Properties = slices.Clone(hidden.Spec.Properties)
+	hidden.Spec.Properties[0].Exposed = false
+	provider.templates["hidden"] = hidden
+	inner := provider.digitalTwins["inner"]
+	inner.Spec.Template.Name = "hidden"
+	provider.digitalTwins["inner"] = inner
+
+	_, err := builder.RenderDigitalTwin(&provider, twin)
+	if err == nil || !strings.Contains(err.Error(), "does not expose") {
+		t.Errorf("expected a does-not-expose error, got %v", err)
+	}
+}

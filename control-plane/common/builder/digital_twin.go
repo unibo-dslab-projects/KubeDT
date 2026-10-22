@@ -157,7 +157,14 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 		if err != nil {
 			return nil, nil, err
 		}
-		includedTopicMaps[name] = topicsMap
+		// An included twin only offers the properties its Template exposes.
+		exposed := TopicsMap{}
+		for _, property := range template.Spec.Properties {
+			if topic, ok := topicsMap[property.Name]; ok && property.Exposed {
+				exposed[property.Name] = topic
+			}
+		}
+		includedTopicMaps[name] = exposed
 		includedTypingInfo[name] = typingInfo
 	}
 
