@@ -23,13 +23,19 @@ suspend fun main() {
     val client = HttpClient(CIO)
     val response = client.get(url)
     val body = response.body<String>()
-    val value = parser(body)[0]
-    val ev = buildEvent(value.second)
-    val e2eEvent = ev.with { event { endToEndId = ev.id } }
+    val values = parser(body)
+    if (values.isEmpty()) {
+        error("None of ${config.propertiesList.map { it.name }} could be parsed from the response of $url")
+    }
     val (brokerHost, brokerPort) = getBroker()
     val eventBus = MqttEventBus(brokerHost, brokerPort.toUInt())
-    // Wait for the broker's acknowledgement before disconnecting, or the process can exit
-    // before the value is sent. A failed publish throws, so the Job is retried.
-    eventBus.publish("${getTopic()}/${value.first}", e2eEvent.toByteArray()).await()
+    // Publish every parsed property: with JSON_OBJECT one response can carry several.
+    // Wait for the broker's acknowledgements before disconnecting, or the process can exit
+    // before the values are sent. A failed publish throws, so the Job is retried.
+    values.map { (property, value) ->
+        val ev = buildEvent(value)
+        val e2eEvent = ev.with { event { endToEndId = ev.id } }
+        eventBus.publish("${getTopic()}/$property", e2eEvent.toByteArray())
+    }.forEach { it.await() }
     eventBus.disconnect().await()
 }

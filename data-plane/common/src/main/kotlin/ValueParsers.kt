@@ -13,18 +13,20 @@ enum class ValueType {
 }
 
 object ValueParsers {
+    // Numeric and boolean parsers ignore surrounding whitespace, e.g. the trailing newline of an
+    // HTTP body; strings are kept exactly as received.
     val stringToLong: ValueParser<Long> = { s ->
-        val value = s.toLongOrNull()
+        val value = s.trim().toLongOrNull()
         value?.let { LongValue(it) }
     }
 
     val stringToDouble: ValueParser<Double> = { s ->
-        val value = s.toDoubleOrNull()
+        val value = s.trim().toDoubleOrNull()
         value?.let { DoubleValue(it) }
     }
 
     val stringToBoolean: ValueParser<Boolean> = { s ->
-        val value = s.toBooleanStrictOrNull()
+        val value = s.trim().toBooleanStrictOrNull()
         value?.let { BooleanValue(it) }
     }
 

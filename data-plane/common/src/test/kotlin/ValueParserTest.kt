@@ -135,4 +135,16 @@ class ValueParserTest {
         assertNotNull(value)
         assertEquals("test", value.value)
     }
+
+    @Test
+    fun `numeric and boolean ValueParsers ignore surrounding whitespace`() {
+        assertEquals(42L, ValueParsers.stringToLong("42\n")?.value)
+        assertEquals(3.14, ValueParsers.stringToDouble(" 3.14\r\n")?.value)
+        assertEquals(true, ValueParsers.stringToBoolean("true\n")?.value)
+    }
+
+    @Test
+    fun `fromString ValueParser keeps whitespace`() {
+        assertEquals(" on\n", ValueParsers.fromString(" on\n")?.value)
+    }
 }
