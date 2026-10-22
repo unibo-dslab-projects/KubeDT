@@ -1,7 +1,7 @@
 package eu.eutampieri.dsddt.sources.expression.evaluator
 
 import eu.eutampieri.dsddt.ast.proto.{BiFunctionKind, Constant, Expression, SingleFunctionKind}
-import eu.eutampieri.dsddt.common.Value
+import eu.eutampieri.dsddt.common.{BooleanValue, DoubleValue, LongValue, StringValue, Value}
 
 import java.lang
 import scala.jdk.CollectionConverters.*
@@ -64,7 +64,17 @@ object Evaluator:
           TreeValue.Float(immediate.getFloat)
         else
           ???
-      case Expression.ExpressionCase.VARIABLE => ???
+      case Expression.ExpressionCase.VARIABLE =>
+        val name = expression.getVariable.getName
+        context.get(name) match {
+          case Some(value: LongValue) => TreeValue.Int(value.getValue)
+          case Some(value: DoubleValue) => TreeValue.Float(value.getValue)
+          case Some(value: BooleanValue) => TreeValue.Bool(value.getValue)
+          case Some(value: StringValue) =>
+            throw new IllegalArgumentException(s"Variable $name is a string, which expressions do not support")
+          case Some(value) => throw new IllegalArgumentException(s"Variable $name has unsupported value $value")
+          case None => throw new NoSuchElementException(s"Variable $name has no value")
+        }
       case Expression.ExpressionCase.CONSTANT =>
         expression.getConstant match {
           case Constant.E => TreeValue.Float(scala.math.E)

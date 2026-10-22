@@ -8,6 +8,7 @@ import eu.eutampieri.dsddt.sources.common.buildEvent
 import eu.eutampieri.dsddt.sources.expression.evaluator.Evaluator.evaluate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.runBlocking
@@ -42,6 +43,8 @@ fun main() = runBlocking {
             storage.update(key, value.first)
             (storage.entries as Map<String, Value<Any>>) to value.second
         }
+        // Evaluate only once every variable has received a value.
+        .filter { (entries, _) -> entries.keys.containsAll(config.contextMap.keys) }
         .map { evaluate(config.expression, it.first) to it.second }
         .map { buildEvent(it.first).with { event { endToEndId = it.second } } }
         .collect { eventBus.publish(topic, it.toByteArray()) }
