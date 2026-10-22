@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
+use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep_until};
 
 use crate::deploy::Deployment;
@@ -22,6 +23,8 @@ pub struct Context {
     /// Only needed by the compose provider.
     pub dtc: Option<PathBuf>,
     pulled: Mutex<BTreeSet<String>>,
+    /// Becomes true on the first shutdown signal and stays true.
+    shutdown: watch::Receiver<bool>,
 }
 
 impl Context {
@@ -38,7 +41,17 @@ impl Context {
             opts,
             dtc,
             pulled: Mutex::new(BTreeSet::new()),
+            shutdown: listen_for_shutdown(),
         })
+    }
+
+    fn shutting_down(&self) -> bool {
+        *self.shutdown.borrow()
+    }
+
+    /// Resolves once a shutdown has been requested (immediately if it already was).
+    async fn shutdown_requested(&self) {
+        let _ = self.shutdown.clone().wait_for(|requested| *requested).await;
     }
 
     async fn pull(&self, dep: &Deployment) -> Result<()> {
@@ -74,13 +87,17 @@ where
 
     let mut results = Vec::with_capacity(ctx.opts.runs);
     for run in 0..ctx.opts.runs {
+        // A signal received while preparing or tearing down is not lost.
+        if ctx.shutting_down() {
+            bail!("interrupted");
+        }
         eprintln!("[dts={n}] run {}/{}", run + 1, ctx.opts.runs);
         // Leftovers of an interrupted previous execution.
         let _ = dep.down().await;
 
         let res = tokio::select! {
             r = one_run(ctx, &dep, run, &mut test) => r,
-            _ = shutdown_requested() => Err(anyhow!("interrupted")),
+            _ = ctx.shutdown_requested() => Err(anyhow!("interrupted")),
         };
 
         let keep = ctx.opts.keep && last && res.is_ok() && run + 1 == ctx.opts.runs;
@@ -94,8 +111,24 @@ where
     Ok(results)
 }
 
+/// Listens for shutdown signals for the whole execution, not just while a run
+/// is in progress: the request is remembered, so the current step finishes
+/// (e.g. tearing a deployment down) and no further run starts. A second signal
+/// exits immediately.
+fn listen_for_shutdown() -> watch::Receiver<bool> {
+    let (tx, rx) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        eprintln!("Shutdown requested: tearing down after the current step (repeat to exit now)");
+        let _ = tx.send(true);
+        shutdown_signal().await;
+        std::process::exit(130);
+    });
+    rx
+}
+
 /// Ctrl-C locally, SIGTERM when the Job running the harness is deleted.
-async fn shutdown_requested() {
+async fn shutdown_signal() {
     use tokio::signal::unix::{SignalKind, signal};
     match signal(SignalKind::terminate()) {
         Ok(mut term) => {
