@@ -40,7 +40,7 @@ pub struct K8s {
     pub namespace: String,
     manifest: PathBuf,
     broker_manifest: PathBuf,
-    broker_service: String,
+    external_broker_service: String,
     dt_port: u16,
     cluster_domain: String,
     operator_namespace: String,
@@ -52,16 +52,17 @@ impl K8s {
         let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("k8s-dts-{n}")))?;
         std::fs::create_dir_all(&dir)?;
         let manifest = dir.join("resources.yaml");
-        manifests::write_multi(&manifest, n, &opts.broker_service, &opts.measure)?;
+        manifests::write_multi(&manifest, n, &opts.external_broker_service, &opts.measure)?;
         let broker_manifest = dir.join("broker.json");
-        let broker = broker_manifest_json(&opts.broker_service, &opts.broker_image);
+        let broker =
+            broker_manifest_json(&opts.external_broker_service, &opts.external_broker_image);
         std::fs::write(&broker_manifest, serde_json::to_vec_pretty(&broker)?)?;
         Ok(K8s {
             n,
             namespace: format!("dsddt-bench-{n}"),
             manifest,
             broker_manifest,
-            broker_service: opts.broker_service.clone(),
+            external_broker_service: opts.external_broker_service.clone(),
             dt_port: opts.dt_port,
             cluster_domain: opts.cluster_domain.clone(),
             operator_namespace: opts.operator_namespace.clone(),
@@ -75,7 +76,10 @@ impl K8s {
 
     pub fn endpoints(&self) -> Endpoints {
         Endpoints {
-            broker: (self.service_host(&self.broker_service), BROKER_PORT),
+            broker: (
+                self.service_host(&self.external_broker_service),
+                BROKER_PORT,
+            ),
             dts: (0..self.n)
                 .map(|i| (self.service_host(&manifests::dt_name(i)), self.dt_port))
                 .collect(),
@@ -95,7 +99,7 @@ impl K8s {
         run_checked(kubectl().args([
             "rollout",
             "status",
-            &format!("deployment/{}", self.broker_service),
+            &format!("deployment/{}", self.external_broker_service),
             "-n",
             &self.namespace,
             "--timeout=5m",

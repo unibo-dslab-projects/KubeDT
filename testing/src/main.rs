@@ -69,15 +69,22 @@ pub struct GlobalOpts {
     #[arg(long, default_value = "bench-out", global = true)]
     pub work_dir: PathBuf,
 
-    /// Name of the MQTT broker service the Sources read from, a bare mosquitto
-    /// deployed by the harness (separate from the broker DSDDT uses internally).
-    /// Sources connect to it by this name and the harness publishes to it.
-    #[arg(long, default_value = "broker", global = true)]
+    /// Name of the external MQTT broker service the Sources read from, a bare
+    /// mosquitto deployed by the harness (separate from the broker DSDDT uses
+    /// internally). Sources connect to it by this name and the harness publishes
+    /// to it. Its memory is attributed to the `external_broker` role.
+    #[arg(long, default_value = "external-broker", global = true)]
+    pub external_broker_service: String,
+
+    /// Name of DSDDT's internal MQTT broker (VerneMQ), deployed by `dtc` on
+    /// compose and by the operator in its own namespace on k8s. Only used to
+    /// attribute its memory to the `broker` role.
+    #[arg(long, default_value = "vernemq", global = true)]
     pub broker_service: String,
 
-    /// [compose] Host port the broker is published on (the harness publishes here).
+    /// [compose] Host port the external broker is published on (the harness publishes here).
     #[arg(long, default_value_t = 18830, global = true)]
-    pub broker_host_port: u16,
+    pub external_broker_host_port: u16,
 
     /// Port the Digital Twin listens on (container and Service port).
     #[arg(long, default_value_t = 1234, global = true)]
@@ -132,13 +139,13 @@ pub struct GlobalOpts {
     #[arg(long, default_value = "k8s-system", global = true)]
     pub operator_namespace: String,
 
-    /// Image of the anonymous MQTT broker the Sources read from.
+    /// Image of the external MQTT broker the Sources read from (anonymous access).
     #[arg(
         long,
         default_value = "docker.io/library/eclipse-mosquitto:2",
         global = true
     )]
-    pub broker_image: String,
+    pub external_broker_image: String,
 
     /// [k8s] Cluster DNS domain.
     #[arg(long, default_value = "cluster.local", global = true)]

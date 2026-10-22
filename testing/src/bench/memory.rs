@@ -13,7 +13,16 @@ use crate::report::{ConfigResult, Report, RunMetrics};
 use crate::stats::mean;
 
 const MB: f64 = 1024.0 * 1024.0;
-const ROLES: [&str; 5] = ["digitaltwin", "source", "broker", "operator", "other"];
+/// `external_broker` is the benchmark's own mosquitto (test infrastructure); `broker`
+/// is the broker DSDDT uses internally, part of the system under test.
+const ROLES: [&str; 6] = [
+    "digitaltwin",
+    "source",
+    "broker",
+    "external_broker",
+    "operator",
+    "other",
+];
 
 /// Samples the memory of every container while the DTs are under load.
 pub async fn run(ctx: &Context, args: &MemoryArgs) -> Result<Report> {
@@ -27,7 +36,11 @@ pub async fn run(ctx: &Context, args: &MemoryArgs) -> Result<Report> {
                 sample(dep, every, duration),
                 load::run(fleet, args.rate, duration, Duration::ZERO),
             );
-            let mut metrics = summarize(&samples?, &ctx.opts.broker_service);
+            let mut metrics = summarize(
+                &samples?,
+                &ctx.opts.external_broker_service,
+                &ctx.opts.broker_service,
+            );
             // Keep only the traffic counters of the load, not its latencies.
             metrics.extend(
                 load?
@@ -71,24 +84,33 @@ async fn sample(dep: &Deployment, every: Duration, duration: Duration) -> Result
 /// like `<project>-<service>-<replica>`, with services named by `dtc` after the
 /// resource (`bdt-<i>-...`); on k8s like `<pod>/<container>`, with pods named
 /// after the resource, and the operator's pods prefixed with `operator:`.
-fn role(container: &str, broker_service: &str) -> &'static str {
-    let is = |name: &str| {
-        container.starts_with(&format!("{name}-")) || container.contains(&format!("-{name}-"))
+/// DSDDT's internal broker is its own role on both providers: on k8s it runs in
+/// the operator's namespace, so it is matched before the `operator:` prefix.
+fn role(container: &str, external_broker_service: &str, broker_service: &str) -> &'static str {
+    let name = container.strip_prefix("operator:").unwrap_or(container);
+    let is = |service: &str| {
+        name.starts_with(&format!("{service}-")) || name.contains(&format!("-{service}-"))
     };
-    if container.starts_with("operator:") {
+    if is(broker_service) {
+        "broker"
+    } else if container.starts_with("operator:") {
         "operator"
     } else if is("bdt") {
         "digitaltwin"
     } else if is("bsrc") {
         "source"
-    } else if is(broker_service) {
-        "broker"
+    } else if is(external_broker_service) {
+        "external_broker"
     } else {
         "other"
     }
 }
 
-fn summarize(samples: &[Sample], broker_service: &str) -> RunMetrics {
+fn summarize(
+    samples: &[Sample],
+    external_broker_service: &str,
+    broker_service: &str,
+) -> RunMetrics {
     let mut totals = Vec::new();
     // role -> (per-sample role total, per-sample container count)
     let mut by_role: BTreeMap<&str, (Vec<f64>, Vec<f64>)> = BTreeMap::new();
@@ -96,7 +118,9 @@ fn summarize(samples: &[Sample], broker_service: &str) -> RunMetrics {
         totals.push(s.iter().map(|(_, b)| b).sum::<f64>() / MB);
         let mut sums: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
         for (name, bytes) in s {
-            let e = sums.entry(role(name, broker_service)).or_default();
+            let e = sums
+                .entry(role(name, external_broker_service, broker_service))
+                .or_default();
             e.0 += bytes / MB;
             e.1 += 1.0;
         }
@@ -133,34 +157,58 @@ mod tests {
     #[test]
     fn roles_and_summary() {
         assert_eq!(
-            role("dsddt-bench-10-bdt-3-digitaltwin-1", "broker"),
-            "digitaltwin"
-        );
-        assert_eq!(role("dsddt-bench-10-bsrc-3-source-1", "broker"), "source");
-        assert_eq!(role("dsddt-bench-10-broker-1", "broker"), "broker");
-        assert_eq!(
-            role("bdt-3-7f9c-abcde/digitaltwin", "broker"),
+            role("dsddt-bench-10-bdt-3-digitaltwin-1", "broker", "vernemq"),
             "digitaltwin"
         );
         assert_eq!(
-            role("bsrc-3-deployment-7f9c-abcde/source", "broker"),
+            role("dsddt-bench-10-bsrc-3-source-1", "broker", "vernemq"),
             "source"
         );
-        assert_eq!(role("broker-5d8b-xyz/mosquitto", "broker"), "broker");
         assert_eq!(
-            role("operator:k8s-controller-manager-1/manager", "broker"),
+            role("dsddt-bench-10-broker-1", "broker", "vernemq"),
+            "external_broker"
+        );
+        assert_eq!(
+            role("bdt-3-7f9c-abcde/digitaltwin", "broker", "vernemq"),
+            "digitaltwin"
+        );
+        assert_eq!(
+            role("bsrc-3-deployment-7f9c-abcde/source", "broker", "vernemq"),
+            "source"
+        );
+        assert_eq!(
+            role("broker-5d8b-xyz/mosquitto", "broker", "vernemq"),
+            "external_broker"
+        );
+        assert_eq!(
+            role(
+                "operator:k8s-controller-manager-1/manager",
+                "broker",
+                "vernemq"
+            ),
             "operator"
+        );
+        // DSDDT's internal broker: dtc's compose service, and the operator-managed pod on k8s.
+        assert_eq!(
+            role("dsddt-bench-10-vernemq-1", "broker", "vernemq"),
+            "broker"
+        );
+        assert_eq!(
+            role("operator:vernemq-7f9c-abcde/vernemq", "broker", "vernemq"),
+            "broker"
         );
 
         let s = vec![
             ("p-bdt-0-digitaltwin-1".to_string(), 10.0 * MB),
             ("p-bdt-1-digitaltwin-1".to_string(), 20.0 * MB),
             ("p-broker-1".to_string(), 5.0 * MB),
+            ("p-vernemq-1".to_string(), 40.0 * MB),
         ];
-        let m: BTreeMap<_, _> = summarize(&[s], "broker").into_iter().collect();
-        assert_eq!(m["total_mib_mean"], 35.0);
+        let m: BTreeMap<_, _> = summarize(&[s], "broker", "vernemq").into_iter().collect();
+        assert_eq!(m["total_mib_mean"], 75.0);
         assert_eq!(m["digitaltwin_total_mib_mean"], 30.0);
         assert_eq!(m["digitaltwin_per_container_mib_mean"], 15.0);
-        assert_eq!(m["broker_per_container_mib_mean"], 5.0);
+        assert_eq!(m["external_broker_per_container_mib_mean"], 5.0);
+        assert_eq!(m["broker_total_mib_mean"], 40.0);
     }
 }

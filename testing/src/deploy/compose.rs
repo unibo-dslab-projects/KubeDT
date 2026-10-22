@@ -24,8 +24,8 @@ pub struct Compose {
     pub compose_file: PathBuf,
     /// Host port of the Digital Twin with index `i`.
     dt_ports: Vec<u16>,
-    broker_service: String,
-    broker_host_port: u16,
+    external_broker_service: String,
+    external_broker_host_port: u16,
     engine: Engine,
 }
 
@@ -42,7 +42,12 @@ impl Compose {
 
         let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("dts-{n}")))?;
         let manifests_dir = dir.join("manifests");
-        manifests::write(&manifests_dir, n, &opts.broker_service, &opts.measure)?;
+        manifests::write(
+            &manifests_dir,
+            n,
+            &opts.external_broker_service,
+            &opts.measure,
+        )?;
         let rendered = dtc::render(dtc_bin, &manifests_dir).await?;
 
         let raw = std::fs::read_to_string(&rendered)?;
@@ -56,15 +61,15 @@ impl Compose {
             project: format!("dsddt-bench-{n}"),
             compose_file,
             dt_ports,
-            broker_service: opts.broker_service.clone(),
-            broker_host_port: opts.broker_host_port,
+            external_broker_service: opts.external_broker_service.clone(),
+            external_broker_host_port: opts.external_broker_host_port,
             engine: opts.engine,
         })
     }
 
     pub fn endpoints(&self) -> Endpoints {
         Endpoints {
-            broker: ("127.0.0.1".to_string(), self.broker_host_port),
+            broker: ("127.0.0.1".to_string(), self.external_broker_host_port),
             dts: self
                 .dt_ports
                 .iter()
@@ -86,19 +91,27 @@ impl Compose {
     /// connections: it is test infrastructure, so it is not part of the
     /// measurements.
     pub async fn setup(&self) -> Result<()> {
-        self.check_ports_free(self.dt_ports.iter().chain([&self.broker_host_port]))?;
+        self.check_ports_free(
+            self.dt_ports
+                .iter()
+                .chain([&self.external_broker_host_port]),
+        )?;
         self.compose(&[
             "up",
             "-d",
             "--no-build",
             "--pull",
             "never",
-            &self.broker_service,
+            &self.external_broker_service,
         ])
         .await?;
-        wait_for_broker("127.0.0.1", self.broker_host_port, Duration::from_secs(300))
-            .await
-            .context("waiting for the benchmark broker")
+        wait_for_broker(
+            "127.0.0.1",
+            self.external_broker_host_port,
+            Duration::from_secs(300),
+        )
+        .await
+        .context("waiting for the benchmark broker")
     }
 
     pub async fn up(&self) -> Result<()> {
@@ -166,10 +179,10 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
         );
     }
     let dt_range = opts.host_port_base as usize..=last;
-    if dt_range.contains(&(opts.broker_host_port as usize)) {
+    if dt_range.contains(&(opts.external_broker_host_port as usize)) {
         bail!(
-            "--broker-host-port {} overlaps the DT ports {}..={last}",
-            opts.broker_host_port,
+            "--external-broker-host-port {} overlaps the DT ports {}..={last}",
+            opts.external_broker_host_port,
             opts.host_port_base
         );
     }
@@ -185,10 +198,10 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
         .and_then(Value::as_mapping_mut)
         .context("compose file has no services")?;
 
-    if services.contains_key(opts.broker_service.as_str()) {
+    if services.contains_key(opts.external_broker_service.as_str()) {
         bail!(
-            "dtc output already has a '{}' service: pick another --broker-service",
-            opts.broker_service
+            "dtc output already has a '{}' service: pick another --external-broker-service",
+            opts.external_broker_service
         );
     }
 
@@ -223,7 +236,7 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
 }
 
 /// Adds the mosquitto the Sources read from, accepting anonymous clients and
-/// published on `--broker-host-port`. The image ships `/mosquitto-no-auth.conf`
+/// published on `--external-broker-host-port`. The image ships `/mosquitto-no-auth.conf`
 /// (listener 1883, anonymous allowed).
 fn add_broker(doc: &mut Value, opts: &GlobalOpts) -> Result<()> {
     let broker: Value = serde_yaml::from_str(&format!(
@@ -231,14 +244,14 @@ fn add_broker(doc: &mut Value, opts: &GlobalOpts) -> Result<()> {
 command: [mosquitto, -c, /mosquitto-no-auth.conf]
 ports: ['127.0.0.1:{host}:{port}']
 ",
-        image = opts.broker_image,
-        host = opts.broker_host_port,
+        image = opts.external_broker_image,
+        host = opts.external_broker_host_port,
         port = super::BROKER_PORT,
     ))?;
     doc["services"]
         .as_mapping_mut()
         .context("compose file has no services")?
-        .insert(opts.broker_service.clone().into(), broker);
+        .insert(opts.external_broker_service.clone().into(), broker);
     Ok(())
 }
 
@@ -321,8 +334,11 @@ services:
         let opts = T::parse_from(["t"]).g;
         let (mut doc, _) = publish_ports(RAW, &opts, 2).unwrap();
         add_broker(&mut doc, &opts).unwrap();
-        let broker = &doc["services"]["broker"];
-        assert_eq!(broker["image"].as_str(), Some(opts.broker_image.as_str()));
+        let broker = &doc["services"]["external-broker"];
+        assert_eq!(
+            broker["image"].as_str(),
+            Some(opts.external_broker_image.as_str())
+        );
         assert_eq!(broker["ports"][0].as_str(), Some("127.0.0.1:18830:1883"));
         assert_eq!(
             broker["command"][2].as_str(),
@@ -334,9 +350,9 @@ services:
     fn rejects_incomplete_output() {
         let opts = T::parse_from(["t"]).g;
         assert!(publish_ports(RAW, &opts, 3).is_err());
-        let clash = T::parse_from(["t", "--broker-service", "vernemq"]).g;
+        let clash = T::parse_from(["t", "--external-broker-service", "vernemq"]).g;
         assert!(publish_ports(RAW, &clash, 2).is_err());
-        let overlap = T::parse_from(["t", "--broker-host-port", "20001"]).g;
+        let overlap = T::parse_from(["t", "--external-broker-host-port", "20001"]).g;
         assert!(publish_ports(RAW, &overlap, 2).is_err());
     }
 }
