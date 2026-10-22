@@ -86,10 +86,6 @@ pub struct GlobalOpts {
     #[arg(long, default_value_t = 18830, global = true)]
     pub external_broker_host_port: u16,
 
-    /// Port the Digital Twin listens on (container and Service port).
-    #[arg(long, default_value_t = 1234, global = true)]
-    pub dt_port: u16,
-
     /// [compose] First host port for Digital Twins; DT `i` is published on `base + i`.
     #[arg(long, default_value_t = 20000, global = true)]
     pub host_port_base: u16,

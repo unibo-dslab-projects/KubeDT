@@ -15,6 +15,11 @@ use crate::report::RunMetrics;
 /// Port the MQTT broker listens on.
 pub const BROKER_PORT: u16 = 1883;
 
+/// Port the Digital Twin's WebSocket listens on, in its container and on its
+/// k8s Service. Fixed by the data plane (`digitaltwin/.../Main.kt`) and the
+/// operator (`digitalTwinPort`), so it is not configurable here.
+pub const DT_PORT: u16 = 1234;
+
 /// Service name -> ClusterIP, filled in as the Services appear.
 pub type ServiceAddresses = tokio::sync::watch::Receiver<HashMap<String, String>>;
 

@@ -19,7 +19,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::task::JoinHandle;
 
-use super::{BROKER_PORT, Endpoints, ServiceAddresses};
+use super::{BROKER_PORT, DT_PORT, Endpoints, ServiceAddresses};
 use crate::engine::run_checked;
 use crate::report::RunMetrics;
 use crate::stats::describe;
@@ -44,7 +44,6 @@ pub struct K8s {
     manifest: PathBuf,
     broker_manifest: PathBuf,
     external_broker_service: String,
-    dt_port: u16,
     cluster_domain: String,
     operator_namespace: String,
     watch: Mutex<Option<AvailabilityWatch>>,
@@ -67,7 +66,6 @@ impl K8s {
             manifest,
             broker_manifest,
             external_broker_service: opts.external_broker_service.clone(),
-            dt_port: opts.dt_port,
             cluster_domain: opts.cluster_domain.clone(),
             operator_namespace: opts.operator_namespace.clone(),
             watch: Mutex::new(None),
@@ -86,7 +84,7 @@ impl K8s {
                 BROKER_PORT,
             ),
             dts: (0..self.n)
-                .map(|i| (manifests::dt_name(i), self.dt_port))
+                .map(|i| (manifests::dt_name(i), DT_PORT))
                 .collect(),
             addresses: Some(
                 self.services

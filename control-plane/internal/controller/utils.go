@@ -68,6 +68,10 @@ func isDeploymentAvailable(deployment *appsv1.Deployment) bool {
 	return false
 }
 
+// digitalTwinPort is the port the digital twin's WebSocket endpoint listens on. It is fixed by the
+// data plane (data-plane/digitaltwin/.../Main.kt), so the Service exposes the same port.
+const digitalTwinPort = 1234
+
 // serviceForDigitalTwin returns a ClusterIP Service exposing the DT WebSocket endpoint of the
 // Deployment named component. The Service is named after the DigitalTwin itself, so the twin is
 // reachable at <twin>.<ns>.svc.
@@ -87,8 +91,8 @@ func serviceForDigitalTwin(dt *dsddtv1.DigitalTwin, component string) *corev1.Se
 			Type:     corev1.ServiceTypeClusterIP,
 			Ports: []corev1.ServicePort{{
 				Name:       "ws",
-				Port:       1234,
-				TargetPort: intstr.FromInt(1234),
+				Port:       digitalTwinPort,
+				TargetPort: intstr.FromInt(digitalTwinPort),
 				Protocol:   corev1.ProtocolTCP,
 			}},
 		},

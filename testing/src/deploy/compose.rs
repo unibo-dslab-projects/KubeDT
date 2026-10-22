@@ -222,7 +222,7 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
         }
         let port = opts.host_port_base + i as u16;
         dt_ports[i] = Some(port);
-        let mapping = format!("127.0.0.1:{port}:{}", opts.dt_port);
+        let mapping = format!("127.0.0.1:{port}:{}", super::DT_PORT);
         let ports = svc
             .entry("ports".into())
             .or_insert_with(|| Value::Sequence(Vec::new()))
