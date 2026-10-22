@@ -48,6 +48,10 @@ func TestMqttSource(t *testing.T) {
 						Name:  builder.DSDDT_TOPIC_KEY,
 						Value: "/" + sourceName,
 					},
+					{
+						Name:  builder.DSDDT_BROKER_KEY,
+						Value: "vernemq:1883",
+					},
 				},
 			},
 		},
@@ -83,6 +87,10 @@ func TestHttpPollingSourceJob(t *testing.T) {
 	}
 	if len(job.Spec.Template.Spec.Containers) != 1 {
 		t.Fatalf("expected 1 container, got %d", len(job.Spec.Template.Spec.Containers))
+	}
+	env := job.Spec.Template.Spec.Containers[0].Env
+	if last := env[len(env)-1]; last != (v1.EnvVar{Name: builder.DSDDT_BROKER_KEY, Value: "vernemq:1883"}) {
+		t.Errorf("last env = %+v, want %s", last, builder.DSDDT_BROKER_KEY)
 	}
 }
 
@@ -134,9 +142,10 @@ func TestCustomJobSourcePreservesSpec(t *testing.T) {
 		t.Errorf("job template differs (-want +got):\n%s", diff)
 	}
 
-	if len(actualEnv) != 3 || actualEnv[0].Name != "FOO" ||
+	if len(actualEnv) != 4 || actualEnv[0].Name != "FOO" ||
 		actualEnv[1].Name != builder.DSDDT_CONFIG_KEY ||
-		actualEnv[2] != (v1.EnvVar{Name: builder.DSDDT_TOPIC_KEY, Value: "/" + sourceName}) {
+		actualEnv[2] != (v1.EnvVar{Name: builder.DSDDT_TOPIC_KEY, Value: "/" + sourceName}) ||
+		actualEnv[3] != (v1.EnvVar{Name: builder.DSDDT_BROKER_KEY, Value: "vernemq:1883"}) {
 		t.Errorf("unexpected env: %+v", actualEnv)
 	}
 

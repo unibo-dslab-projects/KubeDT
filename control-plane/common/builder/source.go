@@ -28,13 +28,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 				{
 					Name:  "source",
 					Image: KubeDtImage("mqtt"),
-					Env: []v1.EnvVar{{
-						Name:  DSDDT_CONFIG_KEY,
-						Value: encodedConfig,
-					}, {
-						Name:  DSDDT_TOPIC_KEY,
-						Value: sourceBaseTopic(source),
-					}},
+					Env:   sourceEnv(provider, source, encodedConfig),
 				},
 			},
 		}
@@ -42,13 +36,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 		encodedConfig, _ := SerializeForEnvVar(config.Build())
 		pod := *spec.ConnectionOptions.CustomPodSpec.Spec.DeepCopy()
 		for i := range pod.Containers {
-			pod.Containers[i].Env = append(pod.Containers[i].Env, v1.EnvVar{
-				Name:  DSDDT_CONFIG_KEY,
-				Value: encodedConfig,
-			}, v1.EnvVar{
-				Name:  DSDDT_TOPIC_KEY,
-				Value: sourceBaseTopic(source),
-			})
+			pod.Containers[i].Env = append(pod.Containers[i].Env, sourceEnv(provider, source, encodedConfig)...)
 		}
 		return pod
 	} else if spec.ConnectionOptions.HttpPollingOptions != nil {
@@ -62,13 +50,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 				{
 					Name:  "http-polling-cronjob",
 					Image: KubeDtImage("http-polling"),
-					Env: []v1.EnvVar{{
-						Name:  DSDDT_CONFIG_KEY,
-						Value: encodedConfig,
-					}, {
-						Name:  DSDDT_TOPIC_KEY,
-						Value: sourceBaseTopic(source),
-					}},
+					Env:   sourceEnv(provider, source, encodedConfig),
 				},
 			},
 		}
@@ -77,18 +59,21 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 
 		pod := *spec.ConnectionOptions.CustomJobSpec.Spec.Template.Spec.DeepCopy()
 		for i := range pod.Containers {
-			pod.Containers[i].Env = append(pod.Containers[i].Env, v1.EnvVar{
-				Name:  DSDDT_CONFIG_KEY,
-				Value: encodedConfig,
-			}, v1.EnvVar{
-				Name:  DSDDT_TOPIC_KEY,
-				Value: sourceBaseTopic(source),
-			})
+			pod.Containers[i].Env = append(pod.Containers[i].Env, sourceEnv(provider, source, encodedConfig)...)
 		}
 		return pod
 	}
 
 	panic("Unknown source type")
+}
+
+// sourceEnv returns the environment variables injected into every Source container.
+func sourceEnv(provider common.ConfigProvider, source *kdtv1.Source, encodedConfig string) []v1.EnvVar {
+	return []v1.EnvVar{
+		{Name: DSDDT_CONFIG_KEY, Value: encodedConfig},
+		{Name: DSDDT_TOPIC_KEY, Value: sourceBaseTopic(source)},
+		{Name: DSDDT_BROKER_KEY, Value: provider.GetBrokerAddress()},
+	}
 }
 
 // RenderSourceJob renders the job template for a batch Source.
