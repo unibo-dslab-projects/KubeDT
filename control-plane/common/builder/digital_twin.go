@@ -171,11 +171,21 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceSlot {
 			if sourceIdentifier, ok := twin.Spec.Template.With[property.Name]; ok {
+				invalid := fmt.Errorf("invalid source identifier '%s' for slot '%s': expected '<source>/<measure>', "+
+					"'<source>' (for a Source providing one measure) or 'includes/<twin>.<property>'",
+					sourceIdentifier, property.Name)
 				pieces := strings.Split(sourceIdentifier, "/")
 				if pieces[0] == "includes" {
-					pieces = strings.Split(pieces[1], ".")
-					twinName := pieces[0]
-					includedPropertyName := pieces[1]
+					if len(pieces) != 2 {
+						return nil, nil, invalid
+					}
+					// Twin names may contain dots, property names may not.
+					dot := strings.LastIndex(pieces[1], ".")
+					if dot <= 0 || dot == len(pieces[1])-1 {
+						return nil, nil, invalid
+					}
+					twinName := pieces[1][:dot]
+					includedPropertyName := pieces[1][dot+1:]
 					includedTopicMap, ok := includedTopicMaps[twinName]
 					if !ok {
 						return nil, nil, errors.New(fmt.Sprintf("DigitalTwin %s was not found in included DTs", twinName))
@@ -191,17 +201,28 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 					}
 					topicsMap[property.Name] = includedTopic
 				} else {
-					if len(pieces) > 2 {
-						return nil, nil, errors.New(fmt.Sprintf("Invalid source identifier: '%s'", sourceIdentifier))
+					if len(pieces) > 2 || pieces[0] == "" || (len(pieces) == 2 && pieces[1] == "") {
+						return nil, nil, invalid
 					}
 					source, err := provider.GetSource(pieces[0])
 					if err != nil {
 						klog.Errorf("DigitalTwin %s references unknown Source %s", twin.Name, pieces[0])
 						return nil, nil, err
 					}
+					// Sources publish each measure on its own topic, so a bare Source name is only
+					// unambiguous when it provides a single measure.
+					var measure string
+					if len(pieces) == 2 {
+						measure = pieces[1]
+					} else if len(source.Spec.Provides) == 1 {
+						measure = source.Spec.Provides[0].Name
+					} else {
+						return nil, nil, fmt.Errorf("source '%s' provides %d measures: pick one for slot '%s' with '%s/<measure>'",
+							pieces[0], len(source.Spec.Provides), property.Name, pieces[0])
+					}
 					found := false
 					for _, s := range source.Spec.Provides {
-						if s.Name == pieces[1] {
+						if s.Name == measure {
 							found = true
 							if s.Type != property.Source.Type {
 								return nil, nil, errors.New(fmt.Sprintf("Type mismatch: property '%s' of source has type %s, but %s was expected", s.Name, s.Type, property.Source.Type))
@@ -209,12 +230,9 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 						}
 					}
 					if !found {
-						return nil, nil, errors.New(fmt.Sprintf("Source '%s' does not provide measure %s", pieces[0], pieces[1]))
+						return nil, nil, errors.New(fmt.Sprintf("Source '%s' does not provide measure %s", pieces[0], measure))
 					}
-					topicsMap[property.Name] = sourceBaseTopic(source)
-					if len(pieces) == 2 {
-						topicsMap[property.Name] += "/" + pieces[1]
-					}
+					topicsMap[property.Name] = sourceBaseTopic(source) + "/" + measure
 				}
 			} else {
 				return nil, nil, errors.New(fmt.Sprintf("A source that fills the '%s' slot was not provided", property.Name))

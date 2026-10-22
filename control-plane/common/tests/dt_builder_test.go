@@ -872,3 +872,63 @@ func TestSharedInclusionIsNotALoop(t *testing.T) {
 		t.Errorf("unexpected error: %s", err)
 	}
 }
+
+// slotTwin is a twin with the basic template whose "speed" slot is filled by identifier.
+func slotTwin(identifier string) dsddtv1.DigitalTwin {
+	return dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{Name: "slot-dt"},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Template: dsddtv1.TwinTemplate{
+				Name: "basic",
+				With: map[string]string{"speed": identifier},
+			},
+		},
+	}
+}
+
+func TestMalformedSlotIdentifiersAreErrorsNotPanics(t *testing.T) {
+	provider := inclusionProvider()
+	for _, identifier := range []string{"", "includes", "includes/", "includes/foo", "includes/.speed", "includes/foo.", "example/", "/speed", "includes/a/b.c"} {
+		t.Run(identifier, func(t *testing.T) {
+			if _, err := builder.RenderDigitalTwin(&provider, slotTwin(identifier)); err == nil {
+				t.Errorf("expected an error for %q", identifier)
+			}
+		})
+	}
+}
+
+func TestBareSourceWithOneMeasureUsesIt(t *testing.T) {
+	provider := inclusionProvider()
+	pods, err := builder.RenderDigitalTwin(&provider, slotTwin("example"))
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	withMeasure, err := builder.RenderDigitalTwin(&provider, slotTwin("example/speed"))
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	if diff := cmp.Diff(withMeasure, pods); diff != "" {
+		t.Errorf("'example' should render like 'example/speed' (-want +got):\n%s", diff)
+	}
+}
+
+func TestBareSourceWithSeveralMeasuresIsAmbiguous(t *testing.T) {
+	provider := inclusionProvider()
+	source := provider.sources["example"]
+	source.Spec.Provides = append(source.Spec.Provides, dsddtv1.ProvidedMeasure{Name: "rpm", Type: dsddtv1.FloatType})
+	provider.sources["example"] = source
+
+	_, err := builder.RenderDigitalTwin(&provider, slotTwin("example"))
+	if err == nil || !strings.Contains(err.Error(), "pick one") {
+		t.Errorf("expected an ambiguity error, got %v", err)
+	}
+}
+
+func TestIncludedTwinNameMayContainDots(t *testing.T) {
+	provider := inclusionProvider(includingTwin("room.a"))
+	twin := slotTwin("includes/room.a.speed")
+	twin.Spec.Includes = []string{"room.a"}
+	if _, err := builder.RenderDigitalTwin(&provider, twin); err != nil {
+		t.Errorf("unexpected error: %s", err)
+	}
+}
