@@ -62,6 +62,11 @@ type DigitalTwinStatus struct {
 	// +listMapKey=type
 	// +optional
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+
+	// serviceName is the name of the Service exposing the twin's WebSocket endpoint: the twin's
+	// own name when that is a valid Service name, a name derived from it otherwise.
+	// +optional
+	ServiceName string `json:"serviceName,omitempty"`
 }
 
 // +kubebuilder:object:root=true

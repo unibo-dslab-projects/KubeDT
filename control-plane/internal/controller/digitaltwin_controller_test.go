@@ -96,6 +96,7 @@ var _ = Describe("DigitalTwin Controller", func() {
 			template := &dsddtv1.Template{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, template)).To(Succeed())
 			Expect(k8sClient.Delete(ctx, template)).To(Succeed())
+			deleteTwinObjects(ctx, resourceName)
 		})
 		It("should successfully reconcile the resource", func() {
 			By("Reconciling the created resource")

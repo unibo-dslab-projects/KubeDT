@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"time"
 
@@ -112,7 +113,7 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 		if err := upsertDeployment(ctx, r.Client, desired); err != nil {
 			log.Error(err, "Failed to upsert Deployment", "deployment", desired.Name)
-			return ctrl.Result{}, err
+			return r.failOnConflict(ctx, digitalTwin, err)
 		}
 
 		var current appsv1.Deployment
@@ -134,9 +135,15 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			}
 			if err := upsertService(ctx, r.Client, svc); err != nil {
 				log.Error(err, "Failed to upsert Service", "service", svc.Name)
-				return ctrl.Result{}, err
+				return r.failOnConflict(ctx, digitalTwin, err)
 			}
+			digitalTwin.Status.ServiceName = svc.Name
 		}
+	}
+
+	if err := r.deleteStaleServices(ctx, digitalTwin); err != nil {
+		log.Error(err, "Failed to delete stale Services")
+		return ctrl.Result{}, err
 	}
 
 	if err := r.deleteStaleDeployments(ctx, digitalTwin, desiredNames); err != nil {
@@ -187,6 +194,46 @@ func (r *DigitalTwinReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.Service{}).
 		Named("digitaltwin").
 		Complete(r)
+}
+
+// failOnConflict marks the twin Degraded when one of its objects could not be created because an
+// unrelated object already has its name: the user has to rename or remove one of them. The error
+// is returned either way, so the reconcile is retried.
+func (r *DigitalTwinReconciler) failOnConflict(ctx context.Context, dt *dsddtv1.DigitalTwin, err error) (ctrl.Result, error) {
+	var conflict *conflictError
+	if errors.As(err, &conflict) {
+		meta.SetStatusCondition(&dt.Status.Conditions, metav1.Condition{
+			Type:    typeDegraded,
+			Status:  metav1.ConditionTrue,
+			Reason:  "NameConflict",
+			Message: err.Error(),
+		})
+		markUnavailable(&dt.Status.Conditions, "NameConflict", err.Error())
+		if statusErr := r.Status().Update(ctx, dt); statusErr != nil {
+			logf.FromContext(ctx).Error(statusErr, "Failed to update DigitalTwin status after a name conflict")
+		}
+	}
+	return ctrl.Result{}, err
+}
+
+// deleteStaleServices removes the Services the twin controls other than its current one, e.g.
+// left over from a previous naming scheme.
+func (r *DigitalTwinReconciler) deleteStaleServices(ctx context.Context, dt *dsddtv1.DigitalTwin) error {
+	var services corev1.ServiceList
+	if err := r.List(ctx, &services, client.InNamespace(dt.Namespace), client.MatchingLabels{"app": "digitaltwin"}); err != nil {
+		return err
+	}
+	keep := serviceNameFor(dt)
+	for i := range services.Items {
+		service := &services.Items[i]
+		if service.Name == keep || !metav1.IsControlledBy(service, dt) {
+			continue
+		}
+		if err := r.Delete(ctx, service); client.IgnoreNotFound(err) != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *dsddtv1.DigitalTwin, desiredNames map[string]bool) error {
