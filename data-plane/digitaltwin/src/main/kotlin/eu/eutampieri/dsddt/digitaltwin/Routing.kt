@@ -9,6 +9,8 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.send
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 fun Application.configureRouting() {
     routing {
@@ -24,14 +26,14 @@ fun Application.configureRouting() {
         webSocket("/events") {
             EventsSingleton.get()?.collect {
                 val property = it.first.name
-                val event = when(it.second.valueCase) {
-                    Event.ValueCase.DOUBLE_VALUE -> GenericEvent(property, value = it.second.doubleValue)
-                    Event.ValueCase.INT_VALUE -> GenericEvent(property, value = it.second.intValue)
-                    Event.ValueCase.BOOLEAN_VALUE -> GenericEvent(property, value = it.second.booleanValue)
-                    Event.ValueCase.STRING_VALUE -> GenericEvent(property, value = it.second.stringValue)
-                    Event.ValueCase.VALUE_NOT_SET -> GenericEvent(property, value = null)
+                val value = when(it.second.valueCase) {
+                    Event.ValueCase.DOUBLE_VALUE -> JsonPrimitive(it.second.doubleValue)
+                    Event.ValueCase.INT_VALUE -> JsonPrimitive(it.second.intValue)
+                    Event.ValueCase.BOOLEAN_VALUE -> JsonPrimitive(it.second.booleanValue)
+                    Event.ValueCase.STRING_VALUE -> JsonPrimitive(it.second.stringValue)
+                    Event.ValueCase.VALUE_NOT_SET -> JsonNull
                 }
-                send(Json.encodeToString(event))
+                send(Json.encodeToString(GenericEvent(property, value)))
             }
         }
     }
