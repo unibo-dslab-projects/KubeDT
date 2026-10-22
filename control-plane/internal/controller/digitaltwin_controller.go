@@ -125,9 +125,9 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 
 		// Create a ClusterIP Service for the "digitaltwin" container so the harness
-		// can reach its WebSocket endpoint at <name>.<ns>.svc.cluster.local:1234.
+		// can reach its WebSocket endpoint at <twin>.<ns>.svc.cluster.local:1234.
 		if len(pod.Spec.Containers) > 0 && pod.Spec.Containers[0].Name == "digitaltwin" {
-			svc := serviceForDigitalTwin(digitalTwin.Namespace, desired.Name)
+			svc := serviceForDigitalTwin(digitalTwin, desired.Name)
 			if err := ctrl.SetControllerReference(digitalTwin, svc, r.Scheme); err != nil {
 				log.Error(err, "Failed to set owner reference on Service")
 				return ctrl.Result{}, err

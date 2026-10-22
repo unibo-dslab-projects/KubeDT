@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -12,6 +11,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
 )
 
 // upsertDeployment creates the Deployment if it does not exist, or updates it if it does.
@@ -67,21 +68,22 @@ func isDeploymentAvailable(deployment *appsv1.Deployment) bool {
 	return false
 }
 
-// serviceForDigitalTwin returns a ClusterIP Service exposing the DT WebSocket endpoint.
-// The Service name must match the name the benchmark harness uses to reach the DT (bdt-<i>).
-func serviceForDigitalTwin(namespace, name string) *corev1.Service {
-	labels := map[string]string{
+// serviceForDigitalTwin returns a ClusterIP Service exposing the DT WebSocket endpoint of the
+// Deployment named component. The Service is named after the DigitalTwin itself, so the twin is
+// reachable at <twin>.<ns>.svc.
+func serviceForDigitalTwin(dt *dsddtv1.DigitalTwin, component string) *corev1.Service {
+	selector := map[string]string{
 		"app":       "digitaltwin",
-		"component": name,
+		"component": component,
 	}
 	return &corev1.Service{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-			Labels:    labels,
+			Name:      dt.Name,
+			Namespace: dt.Namespace,
+			Labels:    map[string]string{"app": "digitaltwin", "digitaltwin": dt.Name},
 		},
 		Spec: corev1.ServiceSpec{
-			Selector: labels,
+			Selector: selector,
 			Type:     corev1.ServiceTypeClusterIP,
 			Ports: []corev1.ServicePort{{
 				Name:       "ws",
@@ -91,10 +93,4 @@ func serviceForDigitalTwin(namespace, name string) *corev1.Service {
 			}},
 		},
 	}
-}
-
-// dtServiceName derives the Service name for a DigitalTwin's "digitaltwin" container deployment.
-// Mirrors the naming convention in deploymentForDigitalTwin.
-func dtServiceName(dtName string) string {
-	return fmt.Sprintf("%s-digitaltwin", dtName)
 }
