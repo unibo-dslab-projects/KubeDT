@@ -2,6 +2,7 @@ package tests
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1005,5 +1006,24 @@ func TestStringVariableInArithmeticIsATypeError(t *testing.T) {
 	provider := stringProvider("{{state}} + 1", dsddtv1.IntType)
 	if _, err := builder.RenderDigitalTwin(&provider, stringTwin()); err == nil {
 		t.Error("expected a type error")
+	}
+}
+
+func TestPropertyMissingWhatItsKindNeedsIsAnError(t *testing.T) {
+	for name, source := range map[string]*dsddtv1.PropertySource{
+		"Expression without expression": {Kind: dsddtv1.SourceExpression, Type: dsddtv1.FloatType},
+		"ExternalLogic without image":   {Kind: dsddtv1.SourceExternalLogic, Type: dsddtv1.FloatType},
+	} {
+		t.Run(name, func(t *testing.T) {
+			provider := inclusionProvider()
+			template := provider.templates["basic"]
+			template.Spec.Properties = append(slices.Clone(template.Spec.Properties),
+				dsddtv1.TemplateProperties{Name: "derived", Exposed: true, Source: source})
+			provider.templates["basic"] = template
+
+			if _, err := builder.RenderDigitalTwin(&provider, slotTwin("example/speed")); err == nil {
+				t.Error("expected an error")
+			}
+		})
 	}
 }

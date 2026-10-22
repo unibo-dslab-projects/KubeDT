@@ -73,10 +73,6 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 			}
 			pods = append(pods, evaluatorPod)
 		} else if property.Source.Kind == kdtv1.SourceExternalLogic {
-			if property.Source.Image == nil {
-				return nil, errors.New(fmt.Sprintf(
-					"property %q has kind ExternalLogic but no image is set", property.Name))
-			}
 			logicPod := v1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: propertyLabels(dt, property.Name)},
 				Spec: v1.PodSpec{Containers: []v1.Container{
@@ -247,13 +243,22 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 	return topicsMap, typingInfo, nil
 }
 
-// validateTemplate rejects Templates the rest of the builder cannot handle. The CRD already
-// requires every property to have a source, but Templates created before that, or read by dtc
-// without going through the API server, may not.
+// validateTemplate rejects Templates the rest of the builder cannot handle: every property needs
+// a source, with what its kind requires. The CRD already requires the source, but Templates
+// created before that, or read by dtc without going through the API server, may not have one.
 func validateTemplate(template kdtv1.Template) error {
 	for _, property := range template.Spec.Properties {
-		if property.Source == nil {
+		source := property.Source
+		switch {
+		case source == nil:
 			return fmt.Errorf("property '%s' of Template '%s' has no source", property.Name, template.Name)
+		case source.Kind == kdtv1.SourceExpression && source.Expression == nil:
+			// It would still get a topic, which nothing would ever publish on.
+			return fmt.Errorf("property '%s' of Template '%s' has kind Expression but no expression",
+				property.Name, template.Name)
+		case source.Kind == kdtv1.SourceExternalLogic && source.Image == nil:
+			return fmt.Errorf("property '%s' of Template '%s' has kind ExternalLogic but no image",
+				property.Name, template.Name)
 		}
 	}
 	return nil
