@@ -101,8 +101,8 @@ func (s StaticProvider) GetSource(name string) (*dsddtv1.Source, error) {
 	return nil, fmt.Errorf("source not found")
 }
 
-func (s StaticProvider) GetSecret(name string) *v1.Secret {
-	return nil
+func (s StaticProvider) GetSecret(name string) (*v1.Secret, error) {
+	return nil, fmt.Errorf("secret %s: dtc does not read Secrets, give the value inline", name)
 }
 
 func (s StaticProvider) GetBrokerAddress() string {

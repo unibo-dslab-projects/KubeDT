@@ -211,3 +211,48 @@ func TestSourceWithoutTheOptionsOfItsProtocolIsAnError(t *testing.T) {
 		})
 	}
 }
+
+func mqttSourceWithUsername(username *dsddtv1.StringOrKeyRef) dsddtv1.Source {
+	return dsddtv1.Source{
+		ObjectMeta: metav1.ObjectMeta{Name: "secured"},
+		Spec: dsddtv1.SourceSpec{
+			Protocol: dsddtv1.ProtocolMQTT,
+			ConnectionOptions: dsddtv1.ConnectionOptions{
+				Host:        "mqtt.example.com",
+				MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "t"},
+				Username:    username,
+			},
+		},
+	}
+}
+
+func TestCredentialsFromSecrets(t *testing.T) {
+	provider := MockConfigProvider{secrets: map[string]v1.Secret{
+		"mqtt": {ObjectMeta: metav1.ObjectMeta{Name: "mqtt"}, Data: map[string][]byte{"user": []byte("alice")}},
+	}}
+	ref := func(name, key string, optional bool) *dsddtv1.StringOrKeyRef {
+		return &dsddtv1.StringOrKeyRef{SecretKeyRef: &v1.SecretKeySelector{
+			LocalObjectReference: v1.LocalObjectReference{Name: name}, Key: key, Optional: ptr.To(optional),
+		}}
+	}
+	for name, tc := range map[string]struct {
+		username *dsddtv1.StringOrKeyRef
+		wantErr  bool
+	}{
+		"existing key":             {ref("mqtt", "user", false), false},
+		"missing Secret":           {ref("absent", "user", false), true},
+		"missing key":              {ref("mqtt", "password", false), true},
+		"optional, missing Secret": {ref("absent", "user", true), false},
+		"optional, missing key":    {ref("mqtt", "password", true), false},
+		"inline value":             {&dsddtv1.StringOrKeyRef{Value: ptr.To("bob")}, false},
+		"no username":              {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := mqttSourceWithUsername(tc.username)
+			_, err := builder.RenderSource(&provider, &source)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("error = %v, want an error: %v", err, tc.wantErr)
+			}
+		})
+	}
+}

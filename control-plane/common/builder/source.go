@@ -50,8 +50,13 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) (v1.PodS
 
 	config := protoconfig.SourceConfiguration_builder{}
 	config.Host = &spec.ConnectionOptions.Host
-	config.Username = spec.ConnectionOptions.Username.Resolve(provider.GetSecret)
-	config.Password = spec.ConnectionOptions.Password.Resolve(provider.GetSecret)
+	var err error
+	if config.Username, err = spec.ConnectionOptions.Username.Resolve(provider.GetSecret); err != nil {
+		return v1.PodSpec{}, fmt.Errorf("resolving the username: %w", err)
+	}
+	if config.Password, err = spec.ConnectionOptions.Password.Resolve(provider.GetSecret); err != nil {
+		return v1.PodSpec{}, fmt.Errorf("resolving the password: %w", err)
+	}
 	config.Properties = mapSourceConfiguration(spec)
 	config.ParsingStrategy = mapParsingStrategy(spec.ParsingStrategy)
 

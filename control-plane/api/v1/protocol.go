@@ -1,8 +1,11 @@
 package v1
 
 import (
+	"fmt"
+
 	v1batch "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
 // +kubebuilder:validation:Enum=MQTT;Custom;CustomPolling;HTTPPolling
@@ -33,22 +36,32 @@ type StringOrKeyRef struct {
 	SecretKeyRef *v1.SecretKeySelector `json:"secretKeyRef,omitempty" protobuf:"bytes,4,opt,name=secretKeyRef"`
 }
 
-func (s *StringOrKeyRef) Resolve(getSecret func(secretName string) *v1.Secret) *string {
+// Resolve returns the value, reading it from its Secret if it is a reference. A missing Secret or
+// key is an error: silently going on without the value would, e.g., deploy a Source without its
+// credentials. A nil StringOrKeyRef, or one without a value, resolves to nil.
+func (s *StringOrKeyRef) Resolve(getSecret func(secretName string) (*v1.Secret, error)) (*string, error) {
 	if s == nil {
-		return nil
-	} else if s.SecretKeyRef != nil {
-		secret := getSecret(s.SecretKeyRef.Name)
-		if secret != nil {
-			value := string(secret.Data[s.SecretKeyRef.Key]) // FIXME
-			return &value
-		} else {
-			// TODO Handle secret not found
-			return nil
-		}
-	} else {
-		// This can be nil, but it's up to the caller to decide if it's wrong
-		return s.Value
+		return nil, nil
 	}
+	if ref := s.SecretKeyRef; ref != nil {
+		secret, err := getSecret(ref.Name)
+		if err != nil {
+			if ref.Optional != nil && *ref.Optional && apierrors.IsNotFound(err) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("reading Secret %s: %w", ref.Name, err)
+		}
+		data, ok := secret.Data[ref.Key]
+		if !ok {
+			if ref.Optional != nil && *ref.Optional {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("secret %s has no key %s", ref.Name, ref.Key)
+		}
+		value := string(data)
+		return &value, nil
+	}
+	return s.Value, nil
 }
 
 type CronJobSpec struct {

@@ -38,6 +38,8 @@ type SourceReconciler struct {
 	Scheme *runtime.Scheme
 	// BrokerAddress is the host:port of the shared MQTT broker.
 	BrokerAddress string
+	// APIReader reads Secrets without the cache (see K8sConfigProvider.WithSecretReader).
+	APIReader client.Reader
 }
 
 // +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources,verbs=get;list;watch;create;update;patch;delete
@@ -78,6 +80,9 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		}
 	}
 	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace, r.BrokerAddress)
+	if r.APIReader != nil {
+		provider = provider.WithSecretReader(r.APIReader)
+	}
 
 	if err := builder.ValidateSource(&source); err != nil {
 		// Retrying won't help until the user fixes the spec, so don't return an error
