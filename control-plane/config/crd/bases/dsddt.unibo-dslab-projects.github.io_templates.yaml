@@ -64,6 +64,7 @@ spec:
                       type: string
                   required:
                   - name
+                  - source
                   type: object
                 type: array
             required:

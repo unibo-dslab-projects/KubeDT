@@ -932,3 +932,18 @@ func TestIncludedTwinNameMayContainDots(t *testing.T) {
 		t.Errorf("unexpected error: %s", err)
 	}
 }
+
+func TestPropertyWithoutSourceIsAnError(t *testing.T) {
+	provider := inclusionProvider()
+	provider.templates["basic"] = dsddtv1.Template{
+		ObjectMeta: metav1.ObjectMeta{Name: "basic"},
+		Spec: dsddtv1.TemplateSpec{
+			Properties: []dsddtv1.TemplateProperties{{Name: "speed", Exposed: true}},
+		},
+	}
+
+	_, err := builder.RenderDigitalTwin(&provider, slotTwin("example/speed"))
+	if err == nil || !strings.Contains(err.Error(), "has no source") {
+		t.Errorf("expected a missing-source error, got %v", err)
+	}
+}

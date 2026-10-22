@@ -47,8 +47,10 @@ type TemplateProperties struct {
 	// +optional
 	Exposed bool `json:"exposed"`
 	// +optional
-	Unit   *string         `json:"unit,omitempty"`
-	Source *PropertySource `json:"source,omitempty"`
+	Unit *string `json:"unit,omitempty"`
+	// Where the property's value comes from.
+	// +required
+	Source *PropertySource `json:"source"`
 }
 
 // TemplateSpec defines the desired state of Template

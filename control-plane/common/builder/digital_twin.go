@@ -137,6 +137,9 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 // twins whose includes are being resolved, outermost first, and is used to reject inclusion cycles:
 // a cycle would otherwise recurse until the stack overflows, which kills the whole operator.
 func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.DigitalTwin, template kdtv1.Template, including []string) (TopicsMap, TypingInfo, error) {
+	if err := validateTemplate(template); err != nil {
+		return nil, nil, err
+	}
 	includedTopicMaps := map[string]TopicsMap{}
 	includedTypingInfo := map[string]TypingInfo{}
 	chain := append(slices.Clone(including), twin.Name)
@@ -242,6 +245,18 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 		}
 	}
 	return topicsMap, typingInfo, nil
+}
+
+// validateTemplate rejects Templates the rest of the builder cannot handle. The CRD already
+// requires every property to have a source, but Templates created before that, or read by dtc
+// without going through the API server, may not.
+func validateTemplate(template kdtv1.Template) error {
+	for _, property := range template.Spec.Properties {
+		if property.Source == nil {
+			return fmt.Errorf("property '%s' of Template '%s' has no source", property.Name, template.Name)
+		}
+	}
+	return nil
 }
 
 // twinLabels returns the labels shared by every pod rendered for a DigitalTwin.
