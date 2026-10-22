@@ -42,7 +42,7 @@ func main() {
 			log.Fatal(err)
 		}
 		for _, pod := range *pods {
-			for _, svc := range renderer.ConvertToService(s, pod) {
+			for _, svc := range renderer.ConvertToService(s, pod.Spec) {
 				project.Services[svc.Name] = svc
 			}
 		}

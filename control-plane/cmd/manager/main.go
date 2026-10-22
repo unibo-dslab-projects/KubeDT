@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"os"
@@ -31,6 +32,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
@@ -178,16 +180,29 @@ func main() {
 		os.Exit(1)
 	}
 
+	// The MQTT broker is shared by all twins and runs in the controller's namespace.
+	brokerNamespace := controller.ControllerNamespace()
+	brokerAddress := controller.BrokerAddress(brokerNamespace)
+	if err := mgr.Add(manager.RunnableFunc(func(ctx context.Context) error {
+		setupLog.Info("ensuring VerneMQ broker", "namespace", brokerNamespace)
+		return controller.EnsureBroker(ctx, mgr.GetClient(), brokerNamespace)
+	})); err != nil {
+		setupLog.Error(err, "unable to register VerneMQ broker setup")
+		os.Exit(1)
+	}
+
 	if err := (&controller.SourceReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:        mgr.GetClient(),
+		Scheme:        mgr.GetScheme(),
+		BrokerAddress: brokerAddress,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Source")
 		os.Exit(1)
 	}
 	if err := (&controller.DigitalTwinReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:        mgr.GetClient(),
+		Scheme:        mgr.GetScheme(),
+		BrokerAddress: brokerAddress,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "DigitalTwin")
 		os.Exit(1)

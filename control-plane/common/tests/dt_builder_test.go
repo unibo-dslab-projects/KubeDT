@@ -169,9 +169,10 @@ func TestSimpleDigitalTwin(t *testing.T) {
 		},
 	}
 
-	expected := &[]v1.PodSpec{
-		v1.PodSpec{
-			Containers: []v1.Container{
+	expected := &[]v1.PodTemplateSpec{
+		{
+			ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"template": "basic"}},
+			Spec: v1.PodSpec{Containers: []v1.Container{
 				{
 					Name:  "digitaltwin",
 					Image: builder.KubeDtImage("digitaltwin"),
@@ -180,9 +181,13 @@ func TestSimpleDigitalTwin(t *testing.T) {
 							Name:  builder.DSDDT_CONFIG_KEY,
 							Value: "ChcKBXNwZWVkEg4vZXhhbXBsZS9zcGVlZA==",
 						},
+						{
+							Name:  builder.DSDDT_BROKER_KEY,
+							Value: "vernemq:1883",
+						},
 					},
 				},
-			},
+			}},
 		},
 	}
 	actual, err := builder.RenderDigitalTwin(&mockProvider, twin)
@@ -674,10 +679,18 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 				Name:  builder.DSDDT_CONFIG_KEY,
 				Value: "TODO",
 			},
+			v1.EnvVar{
+				Name:  builder.DSDDT_BROKER_KEY,
+				Value: "vernemq:1883",
+			},
 		},
 	}}}
-	if diff := cmp.Diff(expected, (*actual)[0]); diff != "" {
+	if diff := cmp.Diff(expected, (*actual)[0].Spec); diff != "" {
 		t.Errorf("pods differ (-want +got):\n%s", diff)
+	}
+	expectedLabels := map[string]string{"template": "basic", "property": "speed"}
+	if diff := cmp.Diff(expectedLabels, (*actual)[0].Labels); diff != "" {
+		t.Errorf("labels differ (-want +got):\n%s", diff)
 	}
 }
 
@@ -762,9 +775,17 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 				Name:  builder.DSDDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed_over_limit", dtName),
 			},
+			v1.EnvVar{
+				Name:  builder.DSDDT_BROKER_KEY,
+				Value: "vernemq:1883",
+			},
 		},
 	}}}
-	if diff := cmp.Diff(expected, (*actual)[0]); diff != "" {
+	if diff := cmp.Diff(expected, (*actual)[0].Spec); diff != "" {
 		t.Errorf("pods differ (-want +got):\n%s", diff)
+	}
+	expectedLabels := map[string]string{"template": "basic", "property": "speed_over_limit"}
+	if diff := cmp.Diff(expectedLabels, (*actual)[0].Labels); diff != "" {
+		t.Errorf("labels differ (-want +got):\n%s", diff)
 	}
 }

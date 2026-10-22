@@ -18,6 +18,10 @@ func (m MockConfigProvider) GetSecret(name string) *corev1.Secret {
 	panic("implement me")
 }
 
+func (m MockConfigProvider) GetBrokerAddress() string {
+	return "vernemq:1883"
+}
+
 func (m MockConfigProvider) GetDigitalTwin(name string) (*dsddtv1.DigitalTwin, error) {
 	if dt, ok := m.digitalTwins[name]; ok {
 		return &dt, nil

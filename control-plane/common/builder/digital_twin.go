@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	v1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/klog/v2"
 	"k8s.io/utils/ptr"
 	kdtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
@@ -17,8 +18,8 @@ import (
 type TopicsMap map[string]string
 type TypingInfo map[string]expressions.ExpressionType
 
-func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[]v1.PodSpec, error) {
-	pods := make([]v1.PodSpec, 0)
+func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[]v1.PodTemplateSpec, error) {
+	pods := make([]v1.PodTemplateSpec, 0)
 	template, err := provider.GetTemplate(dt.Spec.Template.Name)
 	if err != nil {
 		return nil, err
@@ -27,6 +28,8 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	if err != nil {
 		return nil, err
 	}
+
+	broker := provider.GetBrokerAddress()
 
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
@@ -53,47 +56,45 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 			}.Build()
 			encodedContext, _ := SerializeForEnvVar(evaluationContext)
 
-			/*labels := map[string]string{
-				"twinName": dt.Spec.Template.Name,
-				"property": property.Name,
-			}*/
-			evaluatorPod := v1.PodSpec{
-				Containers: []v1.Container{
+			evaluatorPod := v1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: propertyLabels(dt, property.Name)},
+				Spec: v1.PodSpec{Containers: []v1.Container{
 					{
 						Name:  dt.Name + "-" + property.Name + "-evaluator",
-						Image: KubeDtImage("application"), // FIXME why is the image named application?
-						Env: []v1.EnvVar{{
-							Name:  DSDDT_CONFIG_KEY,
-							Value: encodedContext,
-						}, {
-							Name:  DSDDT_TOPIC_KEY,
-							Value: topicsMap[property.Name],
-						}},
+						Image: KubeDtImage("application"),
+						Env: []v1.EnvVar{
+							{Name: DSDDT_CONFIG_KEY, Value: encodedContext},
+							{Name: DSDDT_TOPIC_KEY, Value: topicsMap[property.Name]},
+							{Name: DSDDT_BROKER_KEY, Value: broker},
+						},
 					},
-				},
+				}},
 			}
 			pods = append(pods, evaluatorPod)
 		} else if property.Source.Kind == kdtv1.SourceExternalLogic {
-			logicPod := v1.PodSpec{
-				Containers: []v1.Container{
+			if property.Source.Image == nil {
+				return nil, errors.New(fmt.Sprintf(
+					"property %q has kind ExternalLogic but no image is set", property.Name))
+			}
+			logicPod := v1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: propertyLabels(dt, property.Name)},
+				Spec: v1.PodSpec{Containers: []v1.Container{
 					{
 						Name:  dt.Name + "-" + property.Name + "-logic",
 						Image: *property.Source.Image,
-						Env: []v1.EnvVar{{
-							Name:  DSDDT_TOPIC_KEY,
-							Value: topicsMap[property.Name],
-						}, {
-							Name:  DSDDT_CONFIG_KEY,
-							Value: "TODO",
-						}},
+						Env: []v1.EnvVar{
+							{Name: DSDDT_TOPIC_KEY, Value: topicsMap[property.Name]},
+							{Name: DSDDT_CONFIG_KEY, Value: "TODO"},
+							{Name: DSDDT_BROKER_KEY, Value: broker},
+						},
 					},
-				},
+				}},
 			}
 			pods = append(pods, logicPod)
 		}
 	}
 
-	providedProperties := make(map[string]string) // Map between properties and their topics
+	providedProperties := make(map[string]string)
 	propertiesList := make([]*protoconfig.DigitalTwinConfiguration_Property, 0)
 	for _, property := range template.Spec.Properties {
 		if property.Exposed {
@@ -110,28 +111,28 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 		return nil, err
 	}
 
-	// TODO instantiate DT
-	pods = append(pods, v1.PodSpec{
-		Containers: []v1.Container{
+	if len(pods) == 0 && len(propertiesList) == 0 {
+		return nil, errors.New("DigitalTwin has no properties to deploy")
+	}
+
+	pods = append(pods, v1.PodTemplateSpec{
+		ObjectMeta: metav1.ObjectMeta{Labels: twinLabels(dt)},
+		Spec: v1.PodSpec{Containers: []v1.Container{
 			{
 				Name:  "digitaltwin",
 				Image: KubeDtImage("digitaltwin"),
 				Env: []v1.EnvVar{
-					{
-						Name:  DSDDT_CONFIG_KEY,
-						Value: config,
-					},
+					{Name: DSDDT_CONFIG_KEY, Value: config},
+					{Name: DSDDT_BROKER_KEY, Value: broker},
 				},
 			},
-		},
+		}},
 	})
 
 	return &pods, nil
 }
 
-// Calculate **expected** topics map and typing info
 func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.DigitalTwin, template kdtv1.Template) (TopicsMap, TypingInfo, error) {
-	// Fetch included twins
 	includedTopicMaps := map[string]TopicsMap{}
 	includedTypingInfo := map[string]TypingInfo{}
 
@@ -155,17 +156,14 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 		includedTypingInfo[name] = typingInfo
 	}
 
-	// Calculate property types
 	typingInfo := TypingInfo{}
 	for _, property := range template.Spec.Properties {
 		typingInfo[property.Name] = property.Source.Type.ToAst()
 	}
 
-	// Check if the template can be instantiated (all slots must be filled)
-	topicsMap := TopicsMap{} // Map between the slot name and its topic
+	topicsMap := TopicsMap{}
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceSlot {
-			// Check if DT provides a property to fill the slot
 			if sourceIdentifier, ok := twin.Spec.Template.With[property.Name]; ok {
 				pieces := strings.Split(sourceIdentifier, "/")
 				if pieces[0] == "includes" {
@@ -190,7 +188,6 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 					if len(pieces) > 2 {
 						return nil, nil, errors.New(fmt.Sprintf("Invalid source identifier: '%s'", sourceIdentifier))
 					}
-
 					source, err := provider.GetSource(pieces[0])
 					if err != nil {
 						klog.Errorf("DigitalTwin %s references unknown Source %s", twin.Name, pieces[0])
@@ -208,20 +205,29 @@ func computeTopicsMapAndTypingInfo(provider common.ConfigProvider, twin kdtv1.Di
 					if !found {
 						return nil, nil, errors.New(fmt.Sprintf("Source '%s' does not provide measure %s", pieces[0], pieces[1]))
 					}
-					// TODO log if source is unhealthy
 					topicsMap[property.Name] = sourceBaseTopic(source)
 					if len(pieces) == 2 {
 						topicsMap[property.Name] += "/" + pieces[1]
 					}
 				}
-
 			} else {
 				return nil, nil, errors.New(fmt.Sprintf("A source that fills the '%s' slot was not provided", property.Name))
 			}
 		} else if property.Source.Kind == kdtv1.SourceExpression || property.Source.Kind == kdtv1.SourceExternalLogic {
-			// Fill in topics for computed properties
 			topicsMap[property.Name] = fmt.Sprintf("%s/%s", computedPropertiesBaseTopic(&twin), property.Name)
 		}
 	}
 	return topicsMap, typingInfo, nil
+}
+
+// twinLabels returns the labels shared by every pod rendered for a DigitalTwin.
+func twinLabels(dt kdtv1.DigitalTwin) map[string]string {
+	return map[string]string{"template": dt.Spec.Template.Name}
+}
+
+// propertyLabels returns the labels for a pod computing a single property of a DigitalTwin.
+func propertyLabels(dt kdtv1.DigitalTwin, property string) map[string]string {
+	labels := twinLabels(dt)
+	labels["property"] = property
+	return labels
 }

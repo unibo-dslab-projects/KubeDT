@@ -15,12 +15,13 @@ type K8sConfigProvider struct {
 	ctx       context.Context
 	client    client.Client
 	namespace string
+	broker    string
 }
 
 var _ common.ConfigProvider = K8sConfigProvider{}
 
-func NewK8sConfigProvider(ctx context.Context, c client.Client, namespace string) K8sConfigProvider {
-	return K8sConfigProvider{ctx: ctx, client: c, namespace: namespace}
+func NewK8sConfigProvider(ctx context.Context, c client.Client, namespace, broker string) K8sConfigProvider {
+	return K8sConfigProvider{ctx: ctx, client: c, namespace: namespace, broker: broker}
 }
 
 func (p K8sConfigProvider) key(name string) types.NamespacedName {
@@ -57,4 +58,8 @@ func (p K8sConfigProvider) GetSecret(name string) *corev1.Secret {
 		return nil
 	}
 	return &secret
+}
+
+func (p K8sConfigProvider) GetBrokerAddress() string {
+	return p.broker
 }

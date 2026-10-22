@@ -35,6 +35,8 @@ import (
 type SourceReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
+	// BrokerAddress is the host:port of the shared MQTT broker.
+	BrokerAddress string
 }
 
 // +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources,verbs=get;list;watch;create;update;patch;delete
@@ -45,28 +47,15 @@ type SourceReconciler struct {
 // +kubebuilder:rbac:groups=core,resources=secrets,verbs=get
 // +kubebuilder:rbac:groups=batch,resources=cronjobs,verbs=get;list;watch;create;update;patch;delete
 
-// Reconcile is part of the main kubernetes reconciliation loop which aims to
-// move the current state of the cluster closer to the desired state.
-// TODO(user): Modify the Reconcile function to compare the state specified by
-// the Source object against the actual cluster state, and then
-// perform operations to make the cluster state reflect the state specified by
-// the user.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.22.1/pkg/reconcile
 func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
 	var source dsddtv1.Source
 
-	// Fetch the source
 	if err := r.Get(ctx, req.NamespacedName, &source); err != nil {
 		if apierrors.IsNotFound(err) {
-			// If the custom resource is not found then it usually means that it was deleted or not created
-			// In this way, we will stop the reconciliation
 			log.Info("Source resource not found. Ignoring since object must be deleted")
 			return ctrl.Result{}, nil
 		}
-		// Error reading the object - requeue the request.
 		log.Error(err, "Failed to get DigitalTwin")
 		return ctrl.Result{}, err
 	}
@@ -82,14 +71,12 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 			log.Error(err, "Failed to update DigitalTwin status")
 			return ctrl.Result{}, err
 		}
-
-		// Re-fetch the CronJob after updating the status
 		if err := r.Get(ctx, req.NamespacedName, &source); err != nil {
 			log.Error(err, "Failed to re-fetch DigitalTwin")
 			return ctrl.Result{}, err
 		}
 	}
-	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace)
+	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace, r.BrokerAddress)
 
 	if source.Spec.Protocol.IsBatch() {
 		return r.reconcileCronJob(ctx, req, log, provider, source)
@@ -101,25 +88,21 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 // SetupWithManager sets up the controller with the Manager.
 func (r *SourceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err := mgr.GetFieldIndexer().IndexField(context.Background(), &appsv1.Deployment{}, jobOwnerKey, func(rawObj client.Object) []string {
-		// grab the deployment object, extract the owner...
 		deployment := rawObj.(*appsv1.Deployment)
 		owner := metav1.GetControllerOf(deployment)
 		if owner == nil {
 			return nil
 		}
-		// ...make sure it's a Source...
 		if owner.APIVersion != apiGVStr || owner.Kind != "Source" {
 			return nil
 		}
-
-		// ...and if so, return it
 		return []string{owner.Name}
 	}); err != nil {
 		return err
 	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&dsddtv1.Source{}).
-		Owns(&appsv1.Deployment{}). // Watch the secondary resource (Deployment)
+		Owns(&appsv1.Deployment{}).
 		Named("source").
 		Complete(r)
 }

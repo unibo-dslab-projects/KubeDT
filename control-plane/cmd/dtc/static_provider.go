@@ -105,6 +105,10 @@ func (s StaticProvider) GetSecret(name string) *v1.Secret {
 	return nil
 }
 
+func (s StaticProvider) GetBrokerAddress() string {
+	return fmt.Sprintf("%s:1883", brokerServiceName)
+}
+
 func CreateStaticProvider() StaticProvider {
 	staticProvider := StaticProvider{
 		digitalTwins: make(map[string]dsddtv1.DigitalTwin),

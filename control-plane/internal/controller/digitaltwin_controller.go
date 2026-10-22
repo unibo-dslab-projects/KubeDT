@@ -18,11 +18,12 @@ package controller
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
-	v1 "k8s.io/api/core/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -39,6 +40,8 @@ import (
 type DigitalTwinReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
+	// BrokerAddress is the host:port of the shared MQTT broker.
+	BrokerAddress string
 }
 
 // +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=digitaltwins,verbs=get;list;watch;create;update;patch;delete
@@ -49,27 +52,18 @@ type DigitalTwinReconciler struct {
 // +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources/status,verbs=get
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments/status,verbs=get
+// +kubebuilder:rbac:groups=core,resources=services,verbs=get;list;watch;create;update;patch;delete
 
-// Reconcile is part of the main kubernetes reconciliation loop which aims to
-// move the current state of the cluster closer to the desired state.
-// It renders the DigitalTwin into a set of pod specs and ensures that a Deployment
-// exists for each of them, removing the Deployments that are no longer needed.
-//
-// For more details, check Reconcile and its Result here:
-// - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.22.1/pkg/reconcile
 func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
-	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace)
+	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace, r.BrokerAddress)
 
 	digitalTwin, err := provider.GetDigitalTwin(req.Name)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
-			// If the custom resource is not found then it usually means that it was deleted or not created
-			// In this way, we will stop the reconciliation
 			log.Info("DigitalTwin resource not found. Ignoring since object must be deleted")
 			return ctrl.Result{}, nil
 		}
-		// Error reading the object - requeue the request.
 		log.Error(err, "Failed to get DigitalTwin")
 		return ctrl.Result{}, err
 	}
@@ -85,8 +79,6 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			log.Error(err, "Failed to update DigitalTwin status")
 			return ctrl.Result{}, err
 		}
-
-		// Re-fetch the DigitalTwin after updating the status
 		if err := r.Get(ctx, req.NamespacedName, digitalTwin); err != nil {
 			log.Error(err, "Failed to re-fetch DigitalTwin")
 			return ctrl.Result{}, err
@@ -109,7 +101,7 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 
 	desiredNames := map[string]bool{}
-	allAvailable := true
+	allAvailable := len(*pods) > 0
 	for _, pod := range *pods {
 		desired := deploymentForDigitalTwin(digitalTwin, pod)
 		desiredNames[desired.Name] = true
@@ -130,6 +122,20 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 		if !isDeploymentAvailable(&current) {
 			allAvailable = false
+		}
+
+		// Create a ClusterIP Service for the "digitaltwin" container so the harness
+		// can reach its WebSocket endpoint at <name>.<ns>.svc.cluster.local:1234.
+		if len(pod.Spec.Containers) > 0 && pod.Spec.Containers[0].Name == "digitaltwin" {
+			svc := serviceForDigitalTwin(digitalTwin.Namespace, desired.Name)
+			if err := ctrl.SetControllerReference(digitalTwin, svc, r.Scheme); err != nil {
+				log.Error(err, "Failed to set owner reference on Service")
+				return ctrl.Result{}, err
+			}
+			if err := upsertService(ctx, r.Client, svc); err != nil {
+				log.Error(err, "Failed to upsert Service", "service", svc.Name)
+				return ctrl.Result{}, err
+			}
 		}
 	}
 
@@ -169,7 +175,6 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		log.Error(err, "Failed to update DigitalTwin status waiting for availability")
 		return ctrl.Result{}, err
 	}
-	// requeue to check later
 	return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 }
 
@@ -177,13 +182,12 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 func (r *DigitalTwinReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&dsddtv1.DigitalTwin{}).
-		Owns(&appsv1.Deployment{}). // Watch the secondary resource (Deployment)
+		Owns(&appsv1.Deployment{}).
+		Owns(&corev1.Service{}).
 		Named("digitaltwin").
 		Complete(r)
 }
 
-// deleteStaleDeployments removes the Deployments owned by the twin that are not part of the desired set,
-// e.g. because a property has been removed from the template.
 func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *dsddtv1.DigitalTwin, desiredNames map[string]bool) error {
 	var owned appsv1.DeploymentList
 	if err := r.List(ctx, &owned, client.InNamespace(dt.Namespace), client.MatchingLabels{"digitaltwin": dt.Name}); err != nil {
@@ -201,9 +205,8 @@ func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *
 	return nil
 }
 
-// deploymentForDigitalTwin builds a Deployment running the given pod spec for a DigitalTwin.
-// The Deployment is named after the pod's first container, prefixed with the twin name.
-func deploymentForDigitalTwin(dt *dsddtv1.DigitalTwin, pod v1.PodSpec) *appsv1.Deployment {
+func deploymentForDigitalTwin(dt *dsddtv1.DigitalTwin, tmpl corev1.PodTemplateSpec) *appsv1.Deployment {
+	pod := tmpl.Spec
 	name := dt.Name
 	if len(pod.Containers) > 0 {
 		name = pod.Containers[0].Name
@@ -211,11 +214,18 @@ func deploymentForDigitalTwin(dt *dsddtv1.DigitalTwin, pod v1.PodSpec) *appsv1.D
 			name = dt.Name + "-" + name
 		}
 	}
-	labels := map[string]string{
+	// The selector labels are immutable once the Deployment exists, so rendered labels are only
+	// added to the Deployment and pod metadata.
+	selector := map[string]string{
 		"app":         "digitaltwin",
 		"digitaltwin": dt.Name,
 		"component":   name,
 	}
+	labels := maps.Clone(tmpl.Labels)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	maps.Copy(labels, selector)
 
 	return &appsv1.Deployment{
 		ObjectMeta: metav1.ObjectMeta{
@@ -226,12 +236,12 @@ func deploymentForDigitalTwin(dt *dsddtv1.DigitalTwin, pod v1.PodSpec) *appsv1.D
 		Spec: appsv1.DeploymentSpec{
 			Replicas: ptr.To(int32(1)),
 			Selector: &metav1.LabelSelector{
-				MatchLabels: labels,
+				MatchLabels: selector,
 			},
 			Strategy: appsv1.DeploymentStrategy{
 				Type: appsv1.RollingUpdateDeploymentStrategyType,
 			},
-			Template: v1.PodTemplateSpec{
+			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: labels,
 				},
