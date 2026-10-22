@@ -54,7 +54,15 @@ fun main() = runBlocking {
         }
         // Evaluate only once every variable has received a value.
         .filter { (entries, _) -> entries.keys.containsAll(config.contextMap.keys) }
-        .map { evaluate(config.expression, it.first) to it.second }
+        .mapNotNull { (entries, endToEndId) ->
+            try {
+                evaluate(config.expression, entries) to endToEndId
+            } catch (e: RuntimeException) {
+                // E.g. an integer division by zero: skip this result and keep evaluating later events.
+                System.err.println("Discarding evaluation: ${e.message}")
+                null
+            }
+        }
         .map { buildEvent(it.first).with { event { endToEndId = it.second } } }
         .collect { eventBus.publish(topic, it.toByteArray()) }
 }

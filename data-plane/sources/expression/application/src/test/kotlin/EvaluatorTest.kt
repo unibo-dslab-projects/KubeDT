@@ -5,6 +5,7 @@ import eu.eutampieri.dsddt.ast.proto.Context
 import eu.eutampieri.dsddt.ast.proto.Expression
 import eu.eutampieri.dsddt.ast.proto.FunctionCall
 import eu.eutampieri.dsddt.ast.proto.Immediate
+import eu.eutampieri.dsddt.ast.proto.SingleFunctionKind
 import eu.eutampieri.dsddt.ast.proto.Variable
 import eu.eutampieri.dsddt.common.DoubleValue
 import eu.eutampieri.dsddt.common.LongValue
@@ -81,15 +82,18 @@ class EvaluatorTest {
     private fun integer(value: Long): Expression =
         Expression.newBuilder().setImmediate(Immediate.newBuilder().setInteger(value)).build()
 
-    private fun times(first: Expression, second: Expression): Expression =
+    private fun bi(kind: BiFunctionKind, first: Expression, second: Expression): Expression =
         Expression.newBuilder().setFunction(
             FunctionCall.newBuilder().setBi(
                 FunctionCall.BiFunction.newBuilder()
-                    .setKind(BiFunctionKind.FUNCTION_TIMES)
+                    .setKind(kind)
                     .setFirst(first)
                     .setSecond(second)
             )
         ).build()
+
+    private fun times(first: Expression, second: Expression): Expression =
+        bi(BiFunctionKind.FUNCTION_TIMES, first, second)
 
     @Test
     fun `variable returns its value`() {
@@ -108,5 +112,24 @@ class EvaluatorTest {
         assertFailsWith<NoSuchElementException> {
             evaluate(variable("x"), mapOf<String, Value<Any>>())
         }
+    }
+
+    @Test
+    fun `integer division by zero throws an exception`() {
+        assertFailsWith<ArithmeticException> {
+            evaluate(bi(BiFunctionKind.FUNCTION_DIV, variable("x"), integer(0)), mapOf("x" to LongValue(1) as Value<Any>))
+        }
+    }
+
+    @Test
+    fun `negating a number throws IllegalArgumentException`() {
+        val not = Expression.newBuilder().setFunction(
+            FunctionCall.newBuilder().setSingle(
+                FunctionCall.SingleFunction.newBuilder()
+                    .setKind(SingleFunctionKind.FUNCTION_NOT)
+                    .setOperand(integer(1))
+            )
+        ).build()
+        assertFailsWith<IllegalArgumentException> { evaluate(not, mapOf<String, Value<Any>>()) }
     }
 }

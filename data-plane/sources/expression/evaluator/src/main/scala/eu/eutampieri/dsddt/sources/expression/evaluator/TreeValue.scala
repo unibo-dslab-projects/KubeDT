@@ -98,13 +98,13 @@ enum TreeValue:
     this match {
       case Int(x) => x.toDouble
       case Float(x) => x
-      case _ => ???
+      case _ => throw new IllegalArgumentException(s"$this is not a number")
     }
 
   def not(): TreeValue =
     this match {
       case Bool(x) => Bool(!x)
-      case _ => ???
+      case _ => throw new IllegalArgumentException(s"Cannot negate $this")
     }
 
   private def trig(function: (Double) => Double): TreeValue =
