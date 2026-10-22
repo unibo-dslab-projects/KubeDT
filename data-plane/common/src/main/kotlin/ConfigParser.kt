@@ -11,7 +11,8 @@ private const val BROKER_ENV_VAR: String = "DSDDT_BROKER"
 
 private fun getConfig(): ByteArray {
     val data = System.getenv(CONFIG_ENV_VAR)
-    return Base64.decode(data)
+    // The control plane encodes with Go's base64.URLEncoding.
+    return Base64.UrlSafe.decode(data)
 }
 
 fun getTopic(): String {
