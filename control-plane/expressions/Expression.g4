@@ -1,24 +1,21 @@
 grammar Expression;
 rule: expression EOF;
 
+// Alternatives are listed from the highest precedence to the lowest. ANTLR gives every
+// alternative its own precedence level, so operators of the same level share an alternative,
+// which also makes them left-associative (a - b + c is (a - b) + c).
 expression: function #fn
           | LPAR expression RPAR #wrapped
           | MINUS?(NUMBER | DECIMAL) #immediate
-          | expression TIMES expression #mul
-          | expression DIV expression #div
-          | expression PLUS expression #sum
-          | expression MINUS expression #sub
-          | expression GREAT expression #great
-          | expression LESS expression #less
-          | expression GE expression #ge
-          | expression LE expression #le
-          | expression EQ expression # eq
-          | expression NE expression #ne
-          | expression AND expression #and
-          | expression OR expression #or
-          | NOT expression #not
           | VARSTART VAR VAREND #var
           | constant #const
+          | NOT expression #not
+          | expression op=(TIMES | DIV) expression #mulDiv
+          | expression op=(PLUS | MINUS) expression #sumSub
+          | expression op=(GREAT | LESS | GE | LE) expression #comparison
+          | expression op=(EQ | NE) expression #equality
+          | expression AND expression #and
+          | expression OR expression #or
 ;
 function: POW LPAR expression COMMA expression RPAR #exp
         | ROOT LPAR expression COMMA expression RPAR #root

@@ -26,26 +26,14 @@ func (v *ExpressionVisitorImpl) Visit(tree antlr.ParseTree) (*proto.Expression, 
 		return v.VisitWrapped(val)
 	case *ImmediateContext:
 		return v.VisitImmediate(val)
-	case *MulContext:
-		return v.VisitMul(val)
-	case *DivContext:
-		return v.VisitDiv(val)
-	case *SumContext:
-		return v.VisitSum(val)
-	case *SubContext:
-		return v.VisitSub(val)
-	case *GreatContext:
-		return v.VisitGreat(val)
-	case *LessContext:
-		return v.VisitLess(val)
-	case *GeContext:
-		return v.VisitGe(val)
-	case *LeContext:
-		return v.VisitLe(val)
-	case *EqContext:
-		return v.VisitEq(val)
-	case *NeContext:
-		return v.VisitNe(val)
+	case *MulDivContext:
+		return v.VisitMulDiv(val)
+	case *SumSubContext:
+		return v.VisitSumSub(val)
+	case *ComparisonContext:
+		return v.VisitComparison(val)
+	case *EqualityContext:
+		return v.VisitEquality(val)
 	case *AndContext:
 		return v.VisitAnd(val)
 	case *OrContext:
@@ -140,8 +128,9 @@ func (v *ExpressionVisitorImpl) VisitImmediate(ctx *ImmediateContext) (*proto.Ex
 	}
 	return immediate, nil
 }
-func (v *ExpressionVisitorImpl) VisitMul(ctx *MulContext) (*proto.Expression, error) {
-	println("In MulContext")
+
+// binary type-checks and builds the operation kind applied to the two operands of ctx.
+func (v *ExpressionVisitorImpl) binary(ctx interface{ Expression(int) IExpressionContext }, kind proto.BiFunctionKind) (*proto.Expression, error) {
 	left, err := v.Visit(ctx.Expression(0))
 	if err != nil {
 		return nil, err
@@ -150,115 +139,42 @@ func (v *ExpressionVisitorImpl) VisitMul(ctx *MulContext) (*proto.Expression, er
 	if err != nil {
 		return nil, err
 	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_TIMES, left, right)
+	return createBifunc(kind, left, right)
 }
-func (v *ExpressionVisitorImpl) VisitDiv(ctx *DivContext) (*proto.Expression, error) {
-	println("In DivContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_DIV, left, right)
+
+// binaryKinds maps the operator tokens of the merged binary alternatives to their operation.
+var binaryKinds = map[int]proto.BiFunctionKind{
+	ExpressionParserTIMES: proto.BiFunctionKind_FUNCTION_TIMES,
+	ExpressionParserDIV:   proto.BiFunctionKind_FUNCTION_DIV,
+	ExpressionParserPLUS:  proto.BiFunctionKind_FUNCTION_PLUS,
+	ExpressionParserMINUS: proto.BiFunctionKind_FUNCTION_MINUS,
+	ExpressionParserGREAT: proto.BiFunctionKind_FUNCTION_GREAT,
+	ExpressionParserLESS:  proto.BiFunctionKind_FUNCTION_LESS,
+	ExpressionParserGE:    proto.BiFunctionKind_FUNCTION_GREAT_EQUAL,
+	ExpressionParserLE:    proto.BiFunctionKind_FUNCTION_LESS_EQUAL,
+	ExpressionParserEQ:    proto.BiFunctionKind_FUNCTION_EQUALS,
+	ExpressionParserNE:    proto.BiFunctionKind_FUNCTION_NOT_EQUALS,
 }
-func (v *ExpressionVisitorImpl) VisitSum(ctx *SumContext) (*proto.Expression, error) {
-	println("In SumContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
+
+func (v *ExpressionVisitorImpl) binaryOp(ctx interface{ Expression(int) IExpressionContext }, op antlr.Token) (*proto.Expression, error) {
+	kind, ok := binaryKinds[op.GetTokenType()]
+	if !ok {
+		return nil, fmt.Errorf("unknown operator '%s'", op.GetText())
 	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_PLUS, left, right)
+	return v.binary(ctx, kind)
 }
-func (v *ExpressionVisitorImpl) VisitSub(ctx *SubContext) (*proto.Expression, error) {
-	println("In SubContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_MINUS, left, right)
+
+func (v *ExpressionVisitorImpl) VisitMulDiv(ctx *MulDivContext) (*proto.Expression, error) {
+	return v.binaryOp(ctx, ctx.GetOp())
 }
-func (v *ExpressionVisitorImpl) VisitGreat(ctx *GreatContext) (*proto.Expression, error) {
-	println("In GreatContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_GREAT, left, right)
+func (v *ExpressionVisitorImpl) VisitSumSub(ctx *SumSubContext) (*proto.Expression, error) {
+	return v.binaryOp(ctx, ctx.GetOp())
 }
-func (v *ExpressionVisitorImpl) VisitLess(ctx *LessContext) (*proto.Expression, error) {
-	println("In LessContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_LESS, left, right)
+func (v *ExpressionVisitorImpl) VisitComparison(ctx *ComparisonContext) (*proto.Expression, error) {
+	return v.binaryOp(ctx, ctx.GetOp())
 }
-func (v *ExpressionVisitorImpl) VisitGe(ctx *GeContext) (*proto.Expression, error) {
-	println("In GeContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_GREAT_EQUAL, left, right)
-}
-func (v *ExpressionVisitorImpl) VisitLe(ctx *LeContext) (*proto.Expression, error) {
-	println("In LeContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_LESS_EQUAL, left, right)
-}
-func (v *ExpressionVisitorImpl) VisitEq(ctx *EqContext) (*proto.Expression, error) {
-	println("In EqContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_EQUALS, left, right)
-}
-func (v *ExpressionVisitorImpl) VisitNe(ctx *NeContext) (*proto.Expression, error) {
-	println("In NeContext")
-	left, err := v.Visit(ctx.Expression(0))
-	if err != nil {
-		return nil, err
-	}
-	right, err := v.Visit(ctx.Expression(1))
-	if err != nil {
-		return nil, err
-	}
-	return createBifunc(proto.BiFunctionKind_FUNCTION_NOT_EQUALS, left, right)
+func (v *ExpressionVisitorImpl) VisitEquality(ctx *EqualityContext) (*proto.Expression, error) {
+	return v.binaryOp(ctx, ctx.GetOp())
 }
 func (v *ExpressionVisitorImpl) VisitAnd(ctx *AndContext) (*proto.Expression, error) {
 	println("In AndContext")
