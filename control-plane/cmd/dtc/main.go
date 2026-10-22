@@ -31,7 +31,10 @@ func main() {
 	}
 
 	for s, spec := range provider.sources {
-		pod := builder.RenderSource(provider, &spec)
+		pod, err := builder.RenderSource(provider, &spec)
+		if err != nil {
+			log.Fatalf("Source %s: %v", s, err)
+		}
 		for _, svc := range renderer.ConvertToService(s, pod) {
 			project.Services[svc.Name] = svc
 		}

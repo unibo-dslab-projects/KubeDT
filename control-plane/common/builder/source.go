@@ -1,6 +1,8 @@
 package builder
 
 import (
+	"fmt"
+
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
 	kdtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
@@ -8,7 +10,42 @@ import (
 	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
 )
 
-func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSpec {
+// ValidateSource checks that a Source carries the connection options its protocol needs: each
+// protocol is rendered from exactly one of them.
+func ValidateSource(source *kdtv1.Source) error {
+	options := source.Spec.ConnectionOptions
+	var missing string
+	switch source.Spec.Protocol {
+	case kdtv1.ProtocolMQTT:
+		if options.MqttOptions == nil {
+			missing = "mqttOptions"
+		}
+	case kdtv1.ProtocolCustom:
+		if options.CustomPodSpec == nil {
+			missing = "customPodSpec"
+		}
+	case kdtv1.ProtocolHTTPPolling:
+		if options.HttpPollingOptions == nil {
+			missing = "httpPollingOptions"
+		}
+	case kdtv1.ProtocolCustomPolling:
+		if options.CustomJobSpec == nil {
+			missing = "customJobSpec"
+		}
+	default:
+		return fmt.Errorf("unknown protocol '%s'", source.Spec.Protocol)
+	}
+	if missing != "" {
+		return fmt.Errorf("protocol %s requires connectionOptions.%s", source.Spec.Protocol, missing)
+	}
+	return nil
+}
+
+// RenderSource renders the pod of a Source, according to its protocol.
+func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) (v1.PodSpec, error) {
+	if err := ValidateSource(source); err != nil {
+		return v1.PodSpec{}, err
+	}
 	spec := &source.Spec
 
 	config := protoconfig.SourceConfiguration_builder{}
@@ -18,7 +55,7 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 	config.Properties = mapSourceConfiguration(spec)
 	config.ParsingStrategy = mapParsingStrategy(spec.ParsingStrategy)
 
-	if spec.ConnectionOptions.MqttOptions != nil {
+	if spec.Protocol == kdtv1.ProtocolMQTT {
 		mqttOptions := protoconfig.MqttConnectionOptions_builder{}
 		mqttOptions.Topic = &spec.ConnectionOptions.MqttOptions.Topic
 		config.MqttOptions = mqttOptions.Build()
@@ -31,15 +68,15 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 					Env:   sourceEnv(provider, source, encodedConfig),
 				},
 			},
-		}
-	} else if spec.ConnectionOptions.CustomPodSpec != nil {
+		}, nil
+	} else if spec.Protocol == kdtv1.ProtocolCustom {
 		encodedConfig, _ := SerializeForEnvVar(config.Build())
 		pod := *spec.ConnectionOptions.CustomPodSpec.Spec.DeepCopy()
 		for i := range pod.Containers {
 			pod.Containers[i].Env = append(pod.Containers[i].Env, sourceEnv(provider, source, encodedConfig)...)
 		}
-		return pod
-	} else if spec.ConnectionOptions.HttpPollingOptions != nil {
+		return pod, nil
+	} else if spec.Protocol == kdtv1.ProtocolHTTPPolling {
 		config.HttpPollingOptions = protoconfig.HttpPollingOptions_builder{
 			Headers: spec.ConnectionOptions.HttpPollingOptions.Headers,
 		}.Build()
@@ -53,18 +90,18 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) v1.PodSp
 					Env:   sourceEnv(provider, source, encodedConfig),
 				},
 			},
-		}
-	} else if spec.ConnectionOptions.CustomJobSpec != nil {
+		}, nil
+	} else if spec.Protocol == kdtv1.ProtocolCustomPolling {
 		encodedConfig, _ := SerializeForEnvVar(config.Build())
 
 		pod := *spec.ConnectionOptions.CustomJobSpec.Spec.Template.Spec.DeepCopy()
 		for i := range pod.Containers {
 			pod.Containers[i].Env = append(pod.Containers[i].Env, sourceEnv(provider, source, encodedConfig)...)
 		}
-		return pod
+		return pod, nil
 	}
 
-	panic("Unknown source type")
+	return v1.PodSpec{}, fmt.Errorf("unknown protocol '%s'", spec.Protocol)
 }
 
 // sourceEnv returns the environment variables injected into every Source container.
@@ -79,14 +116,18 @@ func sourceEnv(provider common.ConfigProvider, source *kdtv1.Source, encodedConf
 // RenderSourceJob renders the job template for a batch Source.
 // For a CustomJobSpec the job-level fields and template metadata are preserved;
 // the restart policy defaults to OnFailure, since Jobs reject Always.
-func RenderSourceJob(provider common.ConfigProvider, source *kdtv1.Source) batchv1.JobTemplateSpec {
+func RenderSourceJob(provider common.ConfigProvider, source *kdtv1.Source) (batchv1.JobTemplateSpec, error) {
 	var job batchv1.JobTemplateSpec
 	if source.Spec.ConnectionOptions.CustomJobSpec != nil {
 		job = *source.Spec.ConnectionOptions.CustomJobSpec.DeepCopy()
 	}
-	job.Spec.Template.Spec = RenderSource(provider, source)
+	pod, err := RenderSource(provider, source)
+	if err != nil {
+		return batchv1.JobTemplateSpec{}, err
+	}
+	job.Spec.Template.Spec = pod
 	if job.Spec.Template.Spec.RestartPolicy == "" {
 		job.Spec.Template.Spec.RestartPolicy = v1.RestartPolicyOnFailure
 	}
-	return job
+	return job, nil
 }

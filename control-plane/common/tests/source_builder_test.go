@@ -56,7 +56,10 @@ func TestMqttSource(t *testing.T) {
 			},
 		},
 	}
-	actual := builder.RenderSource(&mockProvider, &source)
+	actual, err := builder.RenderSource(&mockProvider, &source)
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
 
 	if diff := cmp.Diff(expected, actual); diff != "" {
 		t.Errorf("users differ (-want +got):\n%s", diff)
@@ -80,7 +83,10 @@ func TestHttpPollingSourceJob(t *testing.T) {
 		},
 	}
 
-	job := builder.RenderSourceJob(&mockProvider, &source)
+	job, err := builder.RenderSourceJob(&mockProvider, &source)
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
 
 	if got := job.Spec.Template.Spec.RestartPolicy; got != v1.RestartPolicyOnFailure {
 		t.Errorf("restartPolicy = %q, want %q", got, v1.RestartPolicyOnFailure)
@@ -132,7 +138,10 @@ func TestCustomJobSourcePreservesSpec(t *testing.T) {
 		},
 	}
 
-	job := builder.RenderSourceJob(&mockProvider, &source)
+	job, err := builder.RenderSourceJob(&mockProvider, &source)
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
 
 	// Everything except the injected env vars must come through untouched
 	expected := *customJob.DeepCopy()
@@ -168,8 +177,37 @@ func TestStringMeasureRenders(t *testing.T) {
 			Provides: []dsddtv1.ProvidedMeasure{{Name: "state", Type: dsddtv1.StringType}},
 		},
 	}
-	pod := builder.RenderSource(&mockProvider, &source)
+	pod, err := builder.RenderSource(&mockProvider, &source)
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
 	if len(pod.Containers) != 1 {
 		t.Fatalf("expected 1 container, got %d", len(pod.Containers))
+	}
+}
+
+func TestSourceWithoutTheOptionsOfItsProtocolIsAnError(t *testing.T) {
+	mockProvider := MockConfigProvider{}
+	cases := map[string]dsddtv1.SourceSpec{
+		"MQTT without mqttOptions": {Protocol: dsddtv1.ProtocolMQTT},
+		"MQTT with httpPollingOptions only": {
+			Protocol:          dsddtv1.ProtocolMQTT,
+			ConnectionOptions: dsddtv1.ConnectionOptions{HttpPollingOptions: &dsddtv1.HttpPollingConnectionOptions{}},
+		},
+		"HTTPPolling with mqttOptions only": {
+			Protocol:          dsddtv1.ProtocolHTTPPolling,
+			ConnectionOptions: dsddtv1.ConnectionOptions{MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "t"}},
+		},
+		"Custom without customPodSpec":        {Protocol: dsddtv1.ProtocolCustom},
+		"CustomPolling without customJobSpec": {Protocol: dsddtv1.ProtocolCustomPolling},
+		"unknown protocol":                    {Protocol: "Carrier pigeon"},
+	}
+	for name, spec := range cases {
+		t.Run(name, func(t *testing.T) {
+			source := dsddtv1.Source{ObjectMeta: metav1.ObjectMeta{Name: "s"}, Spec: spec}
+			if _, err := builder.RenderSource(&mockProvider, &source); err == nil {
+				t.Error("expected an error")
+			}
+		})
 	}
 }

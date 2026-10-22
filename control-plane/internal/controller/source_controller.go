@@ -29,6 +29,7 @@ import (
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	"unibo-dslab-projects.github.io/dsddt/common/builder"
 )
 
 // SourceReconciler reconciles a Source object
@@ -77,6 +78,22 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		}
 	}
 	provider := NewK8sConfigProvider(ctx, r.Client, req.Namespace, r.BrokerAddress)
+
+	if err := builder.ValidateSource(&source); err != nil {
+		// Retrying won't help until the user fixes the spec, so don't return an error
+		log.Error(err, "Invalid Source")
+		meta.SetStatusCondition(&source.Status.Conditions, metav1.Condition{
+			Type:    typeDegraded,
+			Status:  metav1.ConditionTrue,
+			Reason:  "InvalidConnectionOptions",
+			Message: err.Error(),
+		})
+		if err := r.Status().Update(ctx, &source); err != nil {
+			log.Error(err, "Failed to update Source status after validation failure")
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, nil
+	}
 
 	if source.Spec.Protocol.IsBatch() {
 		return r.reconcileCronJob(ctx, req, log, provider, source)

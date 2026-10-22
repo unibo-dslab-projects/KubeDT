@@ -30,7 +30,11 @@ func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerr
 	}
 	meta.RemoveStatusCondition(&source.Status.Conditions, typeDegraded)
 
-	desired := cronjobForSource(provider, &source)
+	desired, err := cronjobForSource(provider, &source)
+	if err != nil {
+		log.Error(err, "Failed to render Source")
+		return controllerruntime.Result{}, err
+	}
 
 	if err := controllerruntime.SetControllerReference(&source, desired, r.Scheme); err != nil {
 		log.Error(err, "Failed to set owner reference on CronJob")
@@ -71,7 +75,11 @@ func createCronJob(spec *dsddtv1.CronJobSpec, templateSpec batchv1.JobTemplateSp
 
 // deploymentForSource builds a Deployment object for a Source.
 // Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or the default digital twin image.
-func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) *batchv1.CronJob {
+func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) (*batchv1.CronJob, error) {
+	job, err := builder.RenderSourceJob(provider, src)
+	if err != nil {
+		return nil, err
+	}
 	labels := map[string]string{
 		"app":    "source",
 		"source": src.Name,
@@ -83,6 +91,6 @@ func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) *batc
 			Namespace: src.Namespace,
 			Labels:    labels,
 		},
-		Spec: createCronJob(src.Spec.ConnectionOptions.JobSpec, builder.RenderSourceJob(provider, src)),
-	}
+		Spec: createCronJob(src.Spec.ConnectionOptions.JobSpec, job),
+	}, nil
 }

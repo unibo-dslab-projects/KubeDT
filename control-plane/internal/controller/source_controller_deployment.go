@@ -18,7 +18,11 @@ import (
 )
 
 func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source dsddtv1.Source) (controllerruntime.Result, error) {
-	desired := deploymentForSource(provider, &source)
+	desired, err := deploymentForSource(provider, &source)
+	if err != nil {
+		log.Error(err, "Failed to render Source")
+		return controllerruntime.Result{}, err
+	}
 
 	if err := controllerruntime.SetControllerReference(&source, desired, r.Scheme); err != nil {
 		log.Error(err, "Failed to set owner reference on Deployment")
@@ -77,7 +81,11 @@ func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controll
 
 // deploymentForSource builds a Deployment object for a Source.
 // Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or the default digital twin image.
-func deploymentForSource(provider common.ConfigProvider, src *dsddtv1.Source) *appsv1.Deployment {
+func deploymentForSource(provider common.ConfigProvider, src *dsddtv1.Source) (*appsv1.Deployment, error) {
+	pod, err := builder.RenderSource(provider, src)
+	if err != nil {
+		return nil, err
+	}
 	labels := map[string]string{
 		"app":    "source",
 		"source": src.Name,
@@ -102,8 +110,8 @@ func deploymentForSource(provider common.ConfigProvider, src *dsddtv1.Source) *a
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: labels,
 				},
-				Spec: builder.RenderSource(provider, src),
+				Spec: pod,
 			},
 		},
-	}
+	}, nil
 }
