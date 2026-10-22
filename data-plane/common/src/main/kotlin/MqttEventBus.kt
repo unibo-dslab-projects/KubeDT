@@ -8,15 +8,32 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
 
-class MqttEventBus(host: String, port: UInt) {
+class MqttEventBus(
+    host: String,
+    port: UInt,
+    username: String? = null,
+    password: String? = null,
+    tls: Boolean = false,
+) {
     private val client = run {
-        val blockingClient = MqttClient.builder()
+        val builder = MqttClient.builder()
             .identifier(UUID.randomUUID().toString())
             .serverHost(host)
             .serverPort(port.toInt())
             .useMqttVersion5()
-            .buildBlocking()
-        blockingClient.connect()
+        if (tls) {
+            builder.sslWithDefaultConfig()
+        }
+        val blockingClient = builder.buildBlocking()
+        val connect = blockingClient.connectWith()
+        if (!username.isNullOrEmpty()) {
+            val auth = connect.simpleAuth().username(username)
+            if (!password.isNullOrEmpty()) {
+                auth.password(password.toByteArray(Charsets.UTF_8))
+            }
+            auth.applySimpleAuth()
+        }
+        connect.send()
         blockingClient.toAsync()
     }
 

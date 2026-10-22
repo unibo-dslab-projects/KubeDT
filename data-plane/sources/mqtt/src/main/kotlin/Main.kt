@@ -4,6 +4,7 @@ import eu.eutampieri.dsddt.common.MqttEventBus
 import eu.eutampieri.dsddt.common.getBroker
 import eu.eutampieri.dsddt.common.getTopic
 import eu.eutampieri.dsddt.common.getSourceConfig
+import eu.eutampieri.dsddt.common.parseMqttEndpoint
 import eu.eutampieri.dsddt.common.proto.event
 import eu.eutampieri.dsddt.common.with
 import eu.eutampieri.dsddt.sources.common.buildEvent
@@ -22,7 +23,14 @@ fun main() = runBlocking {
     val parser = createParser(config.parsingStrategy, config.propertiesList)
     val (brokerHost, brokerPort) = getBroker()
     val eventBus = MqttEventBus(brokerHost, brokerPort.toUInt())
-    val inputEventBus = MqttEventBus(config.host, 1883u)
+    val input = parseMqttEndpoint(config.host)
+    val inputEventBus = MqttEventBus(
+        input.host,
+        input.port.toUInt(),
+        username = config.username.takeIf { config.hasUsername() },
+        password = config.password.takeIf { config.hasPassword() },
+        tls = input.tls,
+    )
     val outputTopic = getTopic()
     inputEventBus.events(config.mqttOptions.topic)
         .map { it.toString(Charsets.UTF_8) }

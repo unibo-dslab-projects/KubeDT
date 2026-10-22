@@ -3,6 +3,7 @@ package eu.eutampieri.dsddt.common
 import eu.eutampieri.dsddt.ast.proto.Context
 import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
 import eu.eutampieri.dsddt.common.proto.SourceConfiguration
+import java.net.URI
 import kotlin.io.encoding.Base64
 
 private const val CONFIG_ENV_VAR: String = "DSDDT_CONFIG"
@@ -28,6 +29,25 @@ fun getBroker(): Pair<String, Int> {
     } else {
         raw to 1883
     }
+}
+
+data class MqttEndpoint(val host: String, val port: Int, val tls: Boolean)
+
+/**
+ * Parses a broker address as given in a Source's `host` field.
+ * Accepts `mqtt://host[:port]`, `mqtts://host[:port]` and a bare `host[:port]`.
+ */
+fun parseMqttEndpoint(raw: String): MqttEndpoint {
+    val uri = URI(if ("://" in raw) raw else "mqtt://$raw")
+    val tls = when (uri.scheme.lowercase()) {
+        "mqtt", "tcp" -> false
+        "mqtts", "ssl", "tls" -> true
+        else -> error("Unsupported MQTT scheme '${uri.scheme}' in '$raw'")
+    }
+    val host = uri.host?.removeSurrounding("[", "]")
+        ?: error("No host in MQTT address '$raw'")
+    val port = if (uri.port != -1) uri.port else if (tls) 8883 else 1883
+    return MqttEndpoint(host, port, tls)
 }
 
 fun getSourceConfig(): SourceConfiguration {
