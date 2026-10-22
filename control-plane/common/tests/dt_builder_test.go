@@ -769,7 +769,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		Env: []v1.EnvVar{
 			v1.EnvVar{
 				Name:  builder.DSDDT_CONFIG_KEY,
-				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDI=",
+				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDISGwoJc3BlZWRfa21oEg4vZXhhbXBsZS9zcGVlZA==",
 			},
 			v1.EnvVar{
 				Name:  builder.DSDDT_TOPIC_KEY,
