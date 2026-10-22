@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vernemq
+  namespace: system
+  labels:
+    app: vernemq
+    app.kubernetes.io/name: k8s
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vernemq
+  template:
+    metadata:
+      labels:
+        app: vernemq
+    spec:
+      containers:
+      - name: vernemq
+        image: erlio/vernemq:latest
+        env:
+        # Components connect without credentials; tighten for production.
+        - name: DOCKER_VERNEMQ_ALLOW_ANONYMOUS
+          value: "on"
+        - name: DOCKER_VERNEMQ_ACCEPT_EULA
+          value: "yes"
+        ports:
+        - name: mqtt
+          containerPort: 1883
+          protocol: TCP
+        - name: mqtts
+          containerPort: 8883
+          protocol: TCP
+        readinessProbe:
+          tcpSocket:
+            port: mqtt
+          periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vernemq
+  namespace: system
+  labels:
+    app: vernemq
+    app.kubernetes.io/name: k8s
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  type: ClusterIP
+  selector:
+    app: vernemq
+  ports:
+  - name: mqtt
+    port: 1883
+    targetPort: mqtt
+    protocol: TCP

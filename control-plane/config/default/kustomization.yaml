@@ -18,6 +18,7 @@ resources:
 - ../crd
 - ../rbac
 - ../manager
+- ../broker
 # [WEBHOOK] To enable webhook, uncomment all the sections with [WEBHOOK] prefix including the one in
 # crd/kustomization.yaml
 #- ../webhook
@@ -40,6 +41,39 @@ patches:
 - path: manager_metrics_patch.yaml
   target:
     kind: Deployment
+    # Only the manager: the patch inserts an argument into the first container's args.
+    name: controller-manager
+
+# Tell the manager where the broker is: namePrefix and namespace change the Service's
+# name and namespace, so they are copied into DSDDT_BROKER_ADDRESS
+# (<name>.<namespace>.svc.cluster.local:1883).
+replacements:
+- source:
+    kind: Service
+    name: vernemq
+    fieldPath: metadata.name
+  targets:
+  - select:
+      kind: Deployment
+      name: controller-manager
+    fieldPaths:
+    - spec.template.spec.containers.[name=manager].env.[name=DSDDT_BROKER_ADDRESS].value
+    options:
+      delimiter: "."
+      index: 0
+- source:
+    kind: Service
+    name: vernemq
+    fieldPath: metadata.namespace
+  targets:
+  - select:
+      kind: Deployment
+      name: controller-manager
+    fieldPaths:
+    - spec.template.spec.containers.[name=manager].env.[name=DSDDT_BROKER_ADDRESS].value
+    options:
+      delimiter: "."
+      index: 1
 
 # Uncomment the patches line if you enable Metrics and CertManager
 # [METRICS-WITH-CERTS] To enable metrics protected with certManager, uncomment the following line.

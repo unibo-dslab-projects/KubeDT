@@ -65,6 +65,11 @@ spec:
           - --health-probe-bind-address=:8081
         image: controller:latest
         name: manager
+        env:
+        # Address of the MQTT broker (config/broker). config/default replaces the
+        # host's first two labels with the broker Service's final name and namespace.
+        - name: DSDDT_BROKER_ADDRESS
+          value: vernemq.system.svc.cluster.local:1883
         ports: []
         securityContext:
           readOnlyRootFilesystem: true

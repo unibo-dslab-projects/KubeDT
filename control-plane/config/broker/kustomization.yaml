@@ -1,0 +1,3 @@
+# The MQTT broker the DSDDT components (Sources, evaluators, digital twins) talk through.
+resources:
+- vernemq.yaml

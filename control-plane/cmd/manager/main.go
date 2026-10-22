@@ -17,7 +17,6 @@ limitations under the License.
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"flag"
 	"os"
@@ -32,7 +31,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
-	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
@@ -61,12 +59,16 @@ func main() {
 	var webhookCertPath, webhookCertName, webhookCertKey string
 	var enableLeaderElection bool
 	var probeAddr string
+	var brokerAddress string
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var tlsOpts []func(*tls.Config)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", "0", "The address the metrics endpoint binds to. "+
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
+	flag.StringVar(&brokerAddress, "broker-address", defaultBrokerAddress(),
+		"host:port of the MQTT broker the DSDDT components connect to. Defaults to $DSDDT_BROKER_ADDRESS, "+
+			"set by the deployment manifests, or to the broker Service in the controller's namespace.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
 			"Enabling this will ensure there is only one active controller manager.")
@@ -180,16 +182,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	// The MQTT broker is shared by all twins and runs in the controller's namespace.
-	brokerNamespace := controller.ControllerNamespace()
-	brokerAddress := controller.BrokerAddress(brokerNamespace)
-	if err := mgr.Add(manager.RunnableFunc(func(ctx context.Context) error {
-		setupLog.Info("ensuring VerneMQ broker", "namespace", brokerNamespace)
-		return controller.EnsureBroker(ctx, mgr.GetClient(), brokerNamespace)
-	})); err != nil {
-		setupLog.Error(err, "unable to register VerneMQ broker setup")
-		os.Exit(1)
-	}
+	// The MQTT broker shared by all twins is deployed with the operator (config/broker).
+	setupLog.Info("using the MQTT broker", "address", brokerAddress)
 
 	if err := (&controller.SourceReconciler{
 		Client:        mgr.GetClient(),
@@ -224,4 +218,13 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+// defaultBrokerAddress is $DSDDT_BROKER_ADDRESS, set by config/default to the broker deployed with
+// the operator, or else the "vernemq" Service in the controller's namespace (e.g. for `make run`).
+func defaultBrokerAddress() string {
+	if address := os.Getenv("DSDDT_BROKER_ADDRESS"); address != "" {
+		return address
+	}
+	return controller.BrokerAddress(controller.ControllerNamespace())
 }
