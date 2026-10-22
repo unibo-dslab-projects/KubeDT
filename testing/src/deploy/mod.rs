@@ -64,10 +64,10 @@ impl Deployment {
     }
 
     /// Brings up what a run needs but is not under test, before the clock
-    /// starts (on k8s: the namespace and the broker the Sources read from).
+    /// starts: the broker the Sources read from (and on k8s the namespace).
     pub async fn setup(&self) -> Result<()> {
         match self {
-            Deployment::Compose(_) => Ok(()),
+            Deployment::Compose(c) => c.setup().await,
             Deployment::K8s(k) => k.setup().await,
         }
     }

@@ -69,8 +69,8 @@ pub struct GlobalOpts {
     #[arg(long, default_value = "bench-out", global = true)]
     pub work_dir: PathBuf,
 
-    /// Name of the MQTT broker service the Sources read from: deployed by
-    /// `dtc` on compose, by the harness (a bare mosquitto) on k8s.
+    /// Name of the MQTT broker service the Sources read from, a bare mosquitto
+    /// deployed by the harness (separate from the broker DSDDT uses internally).
     /// Sources connect to it by this name and the harness publishes to it.
     #[arg(long, default_value = "broker", global = true)]
     pub broker_service: String,
@@ -112,7 +112,11 @@ pub struct GlobalOpts {
     pub keep: bool,
 
     /// [k8s] Image of this harness, run in the cluster as a Job.
-    #[arg(long, default_value = "docker.io/library/dsddt-bench:dev", global = true)]
+    #[arg(
+        long,
+        default_value = "docker.io/library/dsddt-bench:dev",
+        global = true
+    )]
     pub agent_image: String,
 
     /// [k8s] Pull policy of the harness image.
@@ -128,8 +132,12 @@ pub struct GlobalOpts {
     #[arg(long, default_value = "k8s-system", global = true)]
     pub operator_namespace: String,
 
-    /// [k8s] Image of the anonymous MQTT broker the Sources read from.
-    #[arg(long, default_value = "docker.io/library/eclipse-mosquitto:2", global = true)]
+    /// Image of the anonymous MQTT broker the Sources read from.
+    #[arg(
+        long,
+        default_value = "docker.io/library/eclipse-mosquitto:2",
+        global = true
+    )]
     pub broker_image: String,
 
     /// [k8s] Cluster DNS domain.
@@ -248,7 +256,11 @@ async fn main() -> Result<()> {
     };
     if ctx.opts.in_cluster {
         // Picked up by the launcher from the Job's logs.
-        println!("{} {}", launcher::REPORT_MARKER, serde_json::to_string(&report)?);
+        println!(
+            "{} {}",
+            launcher::REPORT_MARKER,
+            serde_json::to_string(&report)?
+        );
         return Ok(());
     }
     finish(&report, &ctx.opts)

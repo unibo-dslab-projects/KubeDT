@@ -1,11 +1,17 @@
 //! A deployment of `n` identical Digital Twins rendered by `dtc` and run with
 //! `<engine> compose`.
+//!
+//! As on k8s, Sources do not read from the broker `dtc` deploys for DSDDT: the
+//! harness adds its own bare mosquitto (anonymous, no persistence) to the
+//! compose file and publishes there.
 
 use std::collections::BTreeSet;
 use std::net::TcpListener;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use rumqttc::{AsyncClient, Event, MqttOptions, Packet};
 use serde_yaml::Value;
 
 use super::Endpoints;
@@ -18,17 +24,21 @@ pub struct Compose {
     pub compose_file: PathBuf,
     /// Host port of the Digital Twin with index `i`.
     dt_ports: Vec<u16>,
+    broker_service: String,
     broker_host_port: u16,
     engine: Engine,
 }
 
 impl Compose {
-    /// Generates the CRDs, renders them with `dtc` and publishes on the host
-    /// the ports the harness needs: the broker's and one per Digital Twin.
-    /// Everything else (broker, networking) is up to `dtc`.
+    /// Generates the CRDs, renders them with `dtc`, adds the broker the Sources
+    /// read from and publishes on the host the ports the harness needs: the
+    /// broker's and one per Digital Twin.
     pub async fn prepare(ctx: &BenchContext, n: usize) -> Result<Self> {
         let opts = &ctx.opts;
-        let dtc_bin = ctx.dtc.as_ref().context("dtc is required by the compose provider")?;
+        let dtc_bin = ctx
+            .dtc
+            .as_ref()
+            .context("dtc is required by the compose provider")?;
 
         let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("dts-{n}")))?;
         let manifests_dir = dir.join("manifests");
@@ -36,8 +46,9 @@ impl Compose {
         let rendered = dtc::render(dtc_bin, &manifests_dir).await?;
 
         let raw = std::fs::read_to_string(&rendered)?;
-        let (compose, dt_ports) = publish_ports(&raw, opts, n)
+        let (mut compose, dt_ports) = publish_ports(&raw, opts, n)
             .with_context(|| format!("post-processing {}", rendered.display()))?;
+        add_broker(&mut compose, opts)?;
         let compose_file = dir.join("compose.yaml");
         std::fs::write(&compose_file, serde_yaml::to_string(&compose)?)?;
 
@@ -45,6 +56,7 @@ impl Compose {
             project: format!("dsddt-bench-{n}"),
             compose_file,
             dt_ports,
+            broker_service: opts.broker_service.clone(),
             broker_host_port: opts.broker_host_port,
             engine: opts.engine,
         })
@@ -70,9 +82,29 @@ impl Compose {
             .collect())
     }
 
+    /// Starts the broker the Sources read from and waits until it accepts MQTT
+    /// connections: it is test infrastructure, so it is not part of the
+    /// measurements.
+    pub async fn setup(&self) -> Result<()> {
+        self.check_ports_free(self.dt_ports.iter().chain([&self.broker_host_port]))?;
+        self.compose(&[
+            "up",
+            "-d",
+            "--no-build",
+            "--pull",
+            "never",
+            &self.broker_service,
+        ])
+        .await?;
+        wait_for_broker("127.0.0.1", self.broker_host_port, Duration::from_secs(300))
+            .await
+            .context("waiting for the benchmark broker")
+    }
+
     pub async fn up(&self) -> Result<()> {
-        self.check_ports_free()?;
-        self.compose(&["up", "-d", "--no-build", "--pull", "never"]).await
+        self.check_ports_free(&self.dt_ports)?;
+        self.compose(&["up", "-d", "--no-build", "--pull", "never"])
+            .await
     }
 
     pub async fn down(&self) -> Result<()> {
@@ -99,8 +131,8 @@ impl Compose {
 
     /// Fails early if a host port we are about to publish is already taken,
     /// otherwise a DT could silently be reached through someone else's socket.
-    fn check_ports_free(&self) -> Result<()> {
-        for &port in self.dt_ports.iter().chain([&self.broker_host_port]) {
+    fn check_ports_free<'a>(&self, ports: impl IntoIterator<Item = &'a u16>) -> Result<()> {
+        for &port in ports {
             TcpListener::bind(("127.0.0.1", port))
                 .with_context(|| format!("host port {port} is already in use"))?;
         }
@@ -123,12 +155,15 @@ fn dt_index(service: &str) -> Option<usize> {
         .ok()
 }
 
-/// Publishes DT `i` on host port `--host-port-base + i` and the broker on
-/// `--broker-host-port`, all bound to localhost. Returns the DT ports by index.
+/// Publishes DT `i` on host port `--host-port-base + i`, bound to localhost.
+/// Returns the DT ports by index.
 fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u16>)> {
     let last = opts.host_port_base as usize + n - 1;
     if last > u16::MAX as usize {
-        bail!("--host-port-base {} is too high for {n} DTs", opts.host_port_base);
+        bail!(
+            "--host-port-base {} is too high for {n} DTs",
+            opts.host_port_base
+        );
     }
     let dt_range = opts.host_port_base as usize..=last;
     if dt_range.contains(&(opts.broker_host_port as usize)) {
@@ -140,7 +175,9 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
     }
 
     let mut doc: Value = serde_yaml::from_str(raw)?;
-    let root = doc.as_mapping_mut().context("compose root is not a mapping")?;
+    let root = doc
+        .as_mapping_mut()
+        .context("compose root is not a mapping")?;
     // The project name is given with `-p`.
     root.remove("name");
     let services = root
@@ -148,25 +185,27 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
         .and_then(Value::as_mapping_mut)
         .context("compose file has no services")?;
 
+    if services.contains_key(opts.broker_service.as_str()) {
+        bail!(
+            "dtc output already has a '{}' service: pick another --broker-service",
+            opts.broker_service
+        );
+    }
+
     let mut dt_ports: Vec<Option<u16>> = vec![None; n];
-    let mut broker_found = false;
     for (name, svc) in services.iter_mut() {
         let name = name.as_str().context("service name is not a string")?;
         let svc = svc.as_mapping_mut().context("service is not a mapping")?;
         svc.remove("name");
-        let mapping = if name == opts.broker_service {
-            broker_found = true;
-            format!("127.0.0.1:{}:{}", opts.broker_host_port, super::BROKER_PORT)
-        } else if let Some(i) = dt_index(name).filter(|i| *i < n) {
-            if dt_ports[i].is_some() {
-                bail!("more than one service for Digital Twin {i}");
-            }
-            let port = opts.host_port_base + i as u16;
-            dt_ports[i] = Some(port);
-            format!("127.0.0.1:{port}:{}", opts.dt_port)
-        } else {
+        let Some(i) = dt_index(name).filter(|i| *i < n) else {
             continue;
         };
+        if dt_ports[i].is_some() {
+            bail!("more than one service for Digital Twin {i}");
+        }
+        let port = opts.host_port_base + i as u16;
+        dt_ports[i] = Some(port);
+        let mapping = format!("127.0.0.1:{port}:{}", opts.dt_port);
         let ports = svc
             .entry("ports".into())
             .or_insert_with(|| Value::Sequence(Vec::new()))
@@ -175,18 +214,61 @@ fn publish_ports(raw: &str, opts: &GlobalOpts, n: usize) -> Result<(Value, Vec<u
         ports.push(mapping.into());
     }
 
-    if !broker_found {
-        bail!(
-            "dtc output has no '{}' service: dtc is expected to deploy the MQTT broker",
-            opts.broker_service
-        );
-    }
     let dt_ports = dt_ports
         .into_iter()
         .enumerate()
         .map(|(i, p)| p.with_context(|| format!("dtc output has no service for Digital Twin {i}")))
         .collect::<Result<Vec<_>>>()?;
     Ok((doc, dt_ports))
+}
+
+/// Adds the mosquitto the Sources read from, accepting anonymous clients and
+/// published on `--broker-host-port`. The image ships `/mosquitto-no-auth.conf`
+/// (listener 1883, anonymous allowed).
+fn add_broker(doc: &mut Value, opts: &GlobalOpts) -> Result<()> {
+    let broker: Value = serde_yaml::from_str(&format!(
+        "image: {image}
+command: [mosquitto, -c, /mosquitto-no-auth.conf]
+ports: ['127.0.0.1:{host}:{port}']
+",
+        image = opts.broker_image,
+        host = opts.broker_host_port,
+        port = super::BROKER_PORT,
+    ))?;
+    doc["services"]
+        .as_mapping_mut()
+        .context("compose file has no services")?
+        .insert(opts.broker_service.clone().into(), broker);
+    Ok(())
+}
+
+/// Waits until the broker completes an MQTT handshake. A TCP connection alone
+/// is not enough: the engine's port proxy accepts it before mosquitto listens.
+async fn wait_for_broker(host: &str, port: u16, timeout: Duration) -> Result<()> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let mut opts = MqttOptions::new("dsddt-bench-probe", host, port);
+        opts.set_keep_alive(Duration::from_secs(5));
+        let (client, mut eventloop) = AsyncClient::new(opts, 10);
+        let attempt = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match eventloop.poll().await {
+                    Ok(Event::Incoming(Packet::ConnAck(_))) => return true,
+                    Ok(_) => continue,
+                    Err(_) => return false,
+                }
+            }
+        })
+        .await;
+        let _ = client.disconnect().await;
+        if attempt == Ok(true) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            bail!("broker on {host}:{port} not reachable after {timeout:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 #[cfg(test)]
@@ -202,8 +284,8 @@ mod tests {
 
     const RAW: &str = "name: ''
 services:
-  broker:
-    image: mosquitto
+  vernemq:
+    image: vernemq
   bsrc-0-source:
     name: bsrc-0-source
     image: kubedt-mqtt
@@ -223,18 +305,37 @@ services:
         assert!(doc.get("name").is_none());
         assert!(doc["services"]["bsrc-0-source"].get("name").is_none());
         assert!(doc["services"]["bsrc-0-source"].get("ports").is_none());
-        let port_of = |svc: &str| doc["services"][svc]["ports"][0].as_str().unwrap().to_string();
+        let port_of = |svc: &str| {
+            doc["services"][svc]["ports"][0]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
         assert_eq!(port_of("bdt-0-digitaltwin"), "127.0.0.1:20000:1234");
         assert_eq!(port_of("bdt-1-digitaltwin"), "127.0.0.1:20001:1234");
-        assert_eq!(port_of("broker"), "127.0.0.1:18830:1883");
+        assert!(doc["services"]["vernemq"].get("ports").is_none());
+    }
+
+    #[test]
+    fn adds_the_benchmark_broker() {
+        let opts = T::parse_from(["t"]).g;
+        let (mut doc, _) = publish_ports(RAW, &opts, 2).unwrap();
+        add_broker(&mut doc, &opts).unwrap();
+        let broker = &doc["services"]["broker"];
+        assert_eq!(broker["image"].as_str(), Some(opts.broker_image.as_str()));
+        assert_eq!(broker["ports"][0].as_str(), Some("127.0.0.1:18830:1883"));
+        assert_eq!(
+            broker["command"][2].as_str(),
+            Some("/mosquitto-no-auth.conf")
+        );
     }
 
     #[test]
     fn rejects_incomplete_output() {
         let opts = T::parse_from(["t"]).g;
         assert!(publish_ports(RAW, &opts, 3).is_err());
-        let no_broker = RAW.replace("broker:", "other:");
-        assert!(publish_ports(&no_broker, &opts, 2).is_err());
+        let clash = T::parse_from(["t", "--broker-service", "vernemq"]).g;
+        assert!(publish_ports(RAW, &clash, 2).is_err());
         let overlap = T::parse_from(["t", "--broker-host-port", "20001"]).g;
         assert!(publish_ports(RAW, &overlap, 2).is_err());
     }
