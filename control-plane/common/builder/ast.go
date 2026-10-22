@@ -28,15 +28,19 @@ func (l *LoggingErrorListener) ReportContextSensitivity(_ antlr.Parser, _ *antlr
 func parseExpression(expression string, v *expressions.ExpressionVisitorImpl) (*proto.Expression, error) {
 	is := antlr.NewInputStream(expression)
 
-	// Create the Lexer
+	errorListener := LoggingErrorListener{errors: make([]string, 0)}
+
+	// Create the Lexer. Unknown characters must be errors too: by default they are only printed
+	// and then dropped, so "{{a}} + 1 $" would be accepted as "{{a}} + 1".
 	lexer := expressions.NewExpressionLexer(is)
+	lexer.RemoveErrorListeners()
+	lexer.AddErrorListener(&errorListener)
 	stream := antlr.NewCommonTokenStream(lexer, antlr.TokenDefaultChannel)
 
 	// Create the Parser
 	p := expressions.NewExpressionParser(stream)
 
 	// Finally parse the expression
-	errorListener := LoggingErrorListener{errors: make([]string, 0)}
 	p.BuildParseTrees = true
 	p.AddErrorListener(antlr.NewDiagnosticErrorListener(true))
 	p.AddErrorListener(&errorListener)

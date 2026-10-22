@@ -157,3 +157,14 @@ func TestLiteralsMayBeZeroOrStartWithZero(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownCharactersAreErrors(t *testing.T) {
+	for _, expression := range []string{"{{a}} + 1 $", "{{a}} + 1 #", "{{a}} @ 1", "{{a}} + 1;"} {
+		t.Run(expression, func(t *testing.T) {
+			v := expressions.ExpressionVisitorImpl{Variables: map[string]expressions.ExpressionType{"a": expressions.TypeInt}}
+			if _, err := parseExpression(expression, &v); err == nil {
+				t.Errorf("expected an error for %q", expression)
+			}
+		})
+	}
+}
