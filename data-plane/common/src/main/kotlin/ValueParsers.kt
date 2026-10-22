@@ -41,8 +41,14 @@ object ValueParsers {
     }
 
     fun json(keys: List<Pair<String, ValueType>>): (String) -> PublishableValuesList {
-        return {
-            val json = Json.decodeFromString<JsonObject>(it)
+        return parse@{
+            // SerializationException is an IllegalArgumentException: malformed or non-object bodies yield no values.
+            val json = try {
+                Json.decodeFromString<JsonObject>(it)
+            } catch (e: IllegalArgumentException) {
+                System.err.println("Discarding malformed JSON payload: ${e.message}")
+                return@parse emptyList()
+            }
             keys.mapNotNull { k ->
                 val value = try {
                     when (k.second) {

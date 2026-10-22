@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.runBlocking
 
@@ -37,8 +38,16 @@ fun main() = runBlocking {
     config.contextMap.entries
         .map { (key, value) -> eventBus.events(value).map { key to it } }
         .fold(emptyFlow<Pair<String, ByteArray>>()) { acc, v -> merge(acc, v) }
-        .map { (key, value) -> key to Event.parseFrom(value) }
-        .map { (key, value) -> key to (extractValue(value) to value.endToEndId) }
+        .mapNotNull { (key, payload) ->
+            try {
+                val event = Event.parseFrom(payload)
+                key to (extractValue(event) to event.endToEndId)
+            } catch (e: Exception) {
+                // InvalidProtocolBufferException or an event without a supported value: skip it.
+                System.err.println("Discarding event for '$key': ${e.message}")
+                null
+            }
+        }
         .map { (key, value) ->
             storage.update(key, value.first)
             (storage.entries as Map<String, Value<Any>>) to value.second

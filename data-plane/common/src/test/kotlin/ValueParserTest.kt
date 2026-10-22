@@ -118,6 +118,18 @@ class ValueParserTest {
     }
 
     @Test
+    fun `json deserialization returns an empty list for malformed JSON`() {
+        val keys = listOf(Pair("value", ValueType.Int))
+        assertTrue(ValueParsers.json(keys)("{\"value\": ").isEmpty())
+    }
+
+    @Test
+    fun `json deserialization returns an empty list for a non-object body`() {
+        val keys = listOf(Pair("value", ValueType.Int))
+        assertTrue(ValueParsers.json(keys)("42").isEmpty())
+    }
+
+    @Test
     fun `fromString ValueParser returns a Value with the parsed value`() {
         val value: Value<String>? = ValueParsers.fromString("test")
         assertNotNull(value)

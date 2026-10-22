@@ -9,6 +9,7 @@ import eu.eutampieri.dsddt.common.getBroker
 import eu.eutampieri.dsddt.common.getDigitalTwinConfig
 import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
 import eu.eutampieri.dsddt.common.proto.Event
+import com.google.protobuf.InvalidProtocolBufferException
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
@@ -18,7 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.runBlocking
@@ -30,7 +31,16 @@ fun main() {
     val (brokerHost, brokerPort) = getBroker()
     val bus = MqttEventBus(brokerHost, brokerPort.toUInt())
     val events = config.propertiesList
-        .map { p -> bus.events(p.topic).map { p to Event.parseFrom(it) } }
+        .map { p ->
+            bus.events(p.topic).mapNotNull { payload ->
+                try {
+                    p to Event.parseFrom(payload)
+                } catch (e: InvalidProtocolBufferException) {
+                    System.err.println("Discarding malformed event for '${p.name}': ${e.message}")
+                    null
+                }
+            }
+        }
         .fold(emptyFlow<Pair<DigitalTwinConfiguration.Property, Event>>()) { acc, v -> merge(acc, v) }
         .shareIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Lazily)
 
