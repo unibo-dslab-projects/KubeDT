@@ -59,7 +59,7 @@ enum TreeValue:
     comparisonOperator(_ >= _, _ >= _)(that)
 
   def <=(that: TreeValue): TreeValue =
-    comparisonOperator(_ >= _, _ >= _)(that)
+    comparisonOperator(_ <= _, _ <= _)(that)
 
   def ===(that: TreeValue): TreeValue =
     comparisonOperator(_ == _, _ == _)(that)
