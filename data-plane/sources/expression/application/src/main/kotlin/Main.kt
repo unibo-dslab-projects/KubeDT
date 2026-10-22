@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.runBlocking
 
 fun extractValue(event: Event): Value<*> {
-    return if(event.hasIntValue()) {
+    return if (event.hasIntValue()) {
         LongValue(event.getIntValue())
     } else if (event.hasBooleanValue()) {
         BooleanValue(event.getBooleanValue())
@@ -30,11 +30,12 @@ fun main() = runBlocking {
     assert(config.hasExpression())
     val topic = getTopic()
 
-    val eventBus = MqttEventBus("192.168.1.9", 1883u)
+    val (brokerHost, brokerPort) = getBroker()
+    val eventBus = MqttEventBus(brokerHost, brokerPort.toUInt())
     val storage = Storage()
     config.contextMap.entries
         .map { (key, value) -> eventBus.events(value).map { key to it } }
-        .fold(emptyFlow<Pair<String, ByteArray>>()) { accumulator, value -> merge(accumulator, value) }
+        .fold(emptyFlow<Pair<String, ByteArray>>()) { acc, v -> merge(acc, v) }
         .map { (key, value) -> key to Event.parseFrom(value) }
         .map { (key, value) -> key to (extractValue(value) to value.endToEndId) }
         .map { (key, value) ->
@@ -42,7 +43,6 @@ fun main() = runBlocking {
             (storage.entries as Map<String, Value<Any>>) to value.second
         }
         .map { evaluate(config.expression, it.first) to it.second }
-        // Counterintuitive but useful: allows us to see which change updated the expression's value
         .map { buildEvent(it.first).with { event { endToEndId = it.second } } }
         .collect { eventBus.publish(topic, it.toByteArray()) }
 }

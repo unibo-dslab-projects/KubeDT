@@ -1,6 +1,8 @@
 package eu.eutampieri.dsddt.sources.mqtt
 
 import eu.eutampieri.dsddt.common.MqttEventBus
+import eu.eutampieri.dsddt.common.getBroker
+import eu.eutampieri.dsddt.common.getTopic
 import eu.eutampieri.dsddt.common.getSourceConfig
 import eu.eutampieri.dsddt.common.proto.event
 import eu.eutampieri.dsddt.common.with
@@ -18,12 +20,14 @@ fun main() = runBlocking {
     assert(config.hasParsingStrategy() && config.hasHost())
 
     val parser = createParser(config.parsingStrategy, config.propertiesList)
-    val eventBus = MqttEventBus("192.168.1.9", 1883u)
+    val (brokerHost, brokerPort) = getBroker()
+    val eventBus = MqttEventBus(brokerHost, brokerPort.toUInt())
     val inputEventBus = MqttEventBus(config.host, 1883u)
+    val outputTopic = getTopic()
     inputEventBus.events(config.mqttOptions.topic)
         .map { it.toString(Charsets.UTF_8) }
-        .flatMapConcat { parser(it).asFlow()}
-        .map { Pair(it.first, buildEvent(it.second))}
-        .map { (a, b) -> a to b.with { event { endToEndId = b.id} } }
-        .collect { eventBus.publish("dsddt/"+it.first, it.second.toByteArray()) }
+        .flatMapConcat { parser(it).asFlow() }
+        .map { Pair(it.first, buildEvent(it.second)) }
+        .map { (a, b) -> a to b.with { event { endToEndId = b.id } } }
+        .collect { eventBus.publish(outputTopic, it.second.toByteArray()) }
 }

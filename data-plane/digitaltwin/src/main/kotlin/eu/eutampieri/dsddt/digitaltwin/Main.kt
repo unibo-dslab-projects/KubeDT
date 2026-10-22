@@ -4,9 +4,9 @@ import eu.eutampieri.dsddt.common.BooleanValue
 import eu.eutampieri.dsddt.common.DoubleValue
 import eu.eutampieri.dsddt.common.LongValue
 import eu.eutampieri.dsddt.common.MqttEventBus
+import eu.eutampieri.dsddt.common.getBroker
+import eu.eutampieri.dsddt.common.getDigitalTwinConfig
 import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
-import eu.eutampieri.dsddt.common.proto.digitalTwinConfiguration
-import eu.eutampieri.dsddt.common.proto.DigitalTwinConfigurationKt.property
 import eu.eutampieri.dsddt.common.proto.Event
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
@@ -23,18 +23,14 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.runBlocking
 
 fun main() {
-    val config = digitalTwinConfiguration {
-        properties.add(property{
-            name = "test"
-            topic = "data"
-        })
-    }
+    val config = getDigitalTwinConfig()
 
     val storage = StorageSingleton.get()
-    val bus = MqttEventBus("192.168.1.9", 1883U)
+    val (brokerHost, brokerPort) = getBroker()
+    val bus = MqttEventBus(brokerHost, brokerPort.toUInt())
     val events = config.propertiesList
         .map { p -> bus.events("dsddt/" + p.topic).map { p to Event.parseFrom(it) } }
-        .fold(emptyFlow<Pair<DigitalTwinConfiguration.Property, Event>>()) { accumulator, value -> merge(accumulator, value) }
+        .fold(emptyFlow<Pair<DigitalTwinConfiguration.Property, Event>>()) { acc, v -> merge(acc, v) }
         .shareIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Lazily)
 
     EventsSingleton.set(events)
@@ -44,11 +40,11 @@ fun main() {
 
     runBlocking {
         events.collect { (property, event) ->
-            if(event.hasIntValue()) {
+            if (event.hasIntValue()) {
                 storage.update(property.topic, LongValue(event.intValue))
-            } else if(event.hasDoubleValue()) {
+            } else if (event.hasDoubleValue()) {
                 storage.update(property.topic, DoubleValue(event.doubleValue))
-            } else if(event.hasBooleanValue()) {
+            } else if (event.hasBooleanValue()) {
                 storage.update(property.topic, BooleanValue(event.booleanValue))
             }
             println(storage.entries.toString())
