@@ -20,10 +20,12 @@ import (
 	"context"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
@@ -101,11 +103,31 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		return ctrl.Result{}, nil
 	}
 
+	// A Source runs either a Deployment (streaming) or a CronJob (batch): when its protocol switches
+	// between the two, the workload of the other kind must go, or both would publish.
 	if source.Spec.Protocol.IsBatch() {
+		if err := r.deleteIfControlled(ctx, &appsv1.Deployment{}, source.Name+"-deployment", &source); err != nil {
+			log.Error(err, "Failed to delete the Deployment of the Source's previous protocol")
+			return ctrl.Result{}, err
+		}
 		return r.reconcileCronJob(ctx, req, log, provider, source)
-	} else {
-		return r.reconcileDeployment(ctx, req, log, provider, source)
 	}
+	if err := r.deleteIfControlled(ctx, &batchv1.CronJob{}, source.Name+"-cronjob", &source); err != nil {
+		log.Error(err, "Failed to delete the CronJob of the Source's previous protocol")
+		return ctrl.Result{}, err
+	}
+	return r.reconcileDeployment(ctx, req, log, provider, source)
+}
+
+// deleteIfControlled deletes the named object, of obj's kind, if it exists and source controls it.
+func (r *SourceReconciler) deleteIfControlled(ctx context.Context, obj client.Object, name string, source *dsddtv1.Source) error {
+	if err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: source.Namespace}, obj); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if !metav1.IsControlledBy(obj, source) {
+		return nil
+	}
+	return client.IgnoreNotFound(r.Delete(ctx, obj, client.PropagationPolicy(metav1.DeletePropagationBackground)))
 }
 
 // SetupWithManager sets up the controller with the Manager.
@@ -126,6 +148,7 @@ func (r *SourceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&dsddtv1.Source{}).
 		Owns(&appsv1.Deployment{}).
+		Owns(&batchv1.CronJob{}).
 		Named("source").
 		Complete(r)
 }
