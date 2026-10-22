@@ -22,6 +22,44 @@ pub const REPORT_MARKER: &str = "DSDDT_BENCH_REPORT";
 
 const AGENT_NAME: &str = "dsddt-bench-agent";
 const AGENT_WORK_DIR: &str = "/tmp/bench-out";
+/// Failed kubectl calls in a row tolerated while following the Job (one every
+/// ~2s), e.g. an API server restart or credentials being refreshed.
+const MAX_CONSECUTIVE_FAILURES: u32 = 30;
+
+/// Following the Job was given up after repeated kubectl failures. The Job
+/// itself may still be running fine, so it is not deleted.
+#[derive(Debug)]
+struct LostTrack(String);
+
+impl std::fmt::Display for LostTrack {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "lost track of the benchmark Job: {}", self.0)
+    }
+}
+
+impl std::error::Error for LostTrack {}
+
+/// Consecutive transient kubectl failures.
+struct Failures(u32);
+
+impl Failures {
+    fn reset(&mut self) {
+        self.0 = 0;
+    }
+
+    /// Records a failure; fails with [`LostTrack`] once too many happened in a row.
+    fn record(&mut self, e: anyhow::Error) -> Result<()> {
+        self.0 += 1;
+        eprintln!(
+            "warning: kubectl failed ({}/{MAX_CONSECUTIVE_FAILURES}): {e:#}",
+            self.0
+        );
+        if self.0 >= MAX_CONSECUTIVE_FAILURES {
+            return Err(LostTrack(format!("{e:#}")).into());
+        }
+        Ok(())
+    }
+}
 
 pub async fn run(opts: &GlobalOpts) -> Result<Report> {
     let ts = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
@@ -41,11 +79,18 @@ pub async fn run(opts: &GlobalOpts) -> Result<Report> {
         r = follow(ns, &job) => r,
         _ = tokio::signal::ctrl_c() => Err(anyhow!("interrupted")),
     };
-    if res.is_err() {
-        // The agent cleans up its namespace on SIGTERM.
-        eprintln!("Deleting Job {ns}/{job} ...");
-        let _ =
-            run_checked(kubectl().args(["delete", "job", &job, "-n", ns, "--wait=false"])).await;
+    match &res {
+        Err(e) if e.is::<LostTrack>() => eprintln!(
+            "Job {ns}/{job} was left running. Follow it with `kubectl logs -f job/{job} -n {ns}`; \
+             its report is the log line starting with {REPORT_MARKER}."
+        ),
+        Err(_) => {
+            // The agent cleans up its namespace on SIGTERM.
+            eprintln!("Deleting Job {ns}/{job} ...");
+            let _ = run_checked(kubectl().args(["delete", "job", &job, "-n", ns, "--wait=false"]))
+                .await;
+        }
+        Ok(_) => {}
     }
     res
 }
@@ -195,8 +240,9 @@ async fn job_state(ns: &str, job: &str) -> Result<JobState> {
     })
 }
 
-/// Fails if the Job's pod cannot start (wrong image, pull errors, ...).
-async fn check_pod_startable(ns: &str, job: &str) -> Result<()> {
+/// Returns why the Job's pod cannot start (wrong image, pull errors, ...), if it
+/// cannot; fails only if kubectl does.
+async fn pod_unstartable_reason(ns: &str, job: &str) -> Result<Option<String>> {
     let out = run_checked(kubectl().args([
         "get",
         "pods",
@@ -218,18 +264,33 @@ async fn check_pod_startable(ns: &str, job: &str) -> Result<()> {
                 | "ErrImageNeverPull"
                 | "CreateContainerConfigError"
         ) {
-            bail!("the benchmark pod cannot start: {reason}");
+            return Ok(Some(reason.to_string()));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Streams the Job's logs until it finishes, then extracts the report.
+///
+/// Only the Job failing or its pod being unable to start are fatal; a failed
+/// kubectl call or a broken log stream is retried (see [`Failures`]).
 async fn follow(ns: &str, job: &str) -> Result<Report> {
     let target = format!("job/{job}");
     let mut attached = false;
+    let mut failures = Failures(0);
     loop {
-        match job_state(ns, job).await? {
+        let state = match job_state(ns, job).await {
+            Ok(state) => {
+                failures.reset();
+                state
+            }
+            Err(e) => {
+                failures.record(e)?;
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+        };
+        match state {
             JobState::Active => {}
             JobState::Succeeded => break,
             JobState::Failed => bail!(
@@ -244,19 +305,30 @@ async fn follow(ns: &str, job: &str) -> Result<Report> {
         if attached {
             cmd.arg("--since=2s");
         }
-        let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
-        let mut lines = BufReader::new(child.stdout.take().context("no stdout")?).lines();
-        while let Some(line) = lines.next_line().await? {
-            attached = true;
-            if !line.starts_with(REPORT_MARKER) {
-                eprintln!("  | {line}");
+        match cmd.stdout(Stdio::piped()).stderr(Stdio::null()).spawn() {
+            Ok(mut child) => {
+                if let Some(stdout) = child.stdout.take() {
+                    let mut lines = BufReader::new(stdout).lines();
+                    // A broken stream is reattached on the next iteration.
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        attached = true;
+                        if !line.starts_with(REPORT_MARKER) {
+                            eprintln!("  | {line}");
+                        }
+                    }
+                }
+                let _ = child.wait().await;
             }
+            Err(e) => failures.record(anyhow!(e).context("starting kubectl logs"))?,
         }
-        let _ = child.wait().await;
 
         if !attached {
             // Pod not started yet.
-            check_pod_startable(ns, job).await?;
+            match pod_unstartable_reason(ns, job).await {
+                Ok(Some(reason)) => bail!("the benchmark pod cannot start: {reason}"),
+                Ok(None) => {}
+                Err(e) => failures.record(e)?,
+            }
         }
         // The pod may have finished before the Job status is updated.
         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -264,7 +336,15 @@ async fn follow(ns: &str, job: &str) -> Result<Report> {
 
     // The full log is read again so that the report is found even if the
     // stream above was interrupted.
-    let out = run_checked(kubectl().args(["logs", &target, "-n", ns])).await?;
+    let out = loop {
+        match run_checked(kubectl().args(["logs", &target, "-n", ns])).await {
+            Ok(out) => break out,
+            Err(e) => {
+                failures.record(e)?;
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
+    };
     let log = String::from_utf8_lossy(&out.stdout);
     let json = log
         .lines()
@@ -278,5 +358,24 @@ async fn logs_tail(ns: &str, target: &str) -> String {
     match run_checked(kubectl().args(["logs", target, "-n", ns, "--tail=30"])).await {
         Ok(out) => String::from_utf8_lossy(&out.stdout).into_owned(),
         Err(e) => format!("(logs unavailable: {e:#})"),
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+
+    #[test]
+    fn gives_up_only_after_consecutive_failures() {
+        let mut f = Failures(0);
+        for _ in 1..MAX_CONSECUTIVE_FAILURES {
+            assert!(f.record(anyhow!("boom")).is_ok());
+        }
+        f.reset();
+        for _ in 1..MAX_CONSECUTIVE_FAILURES {
+            assert!(f.record(anyhow!("boom")).is_ok());
+        }
+        let err = f.record(anyhow!("boom")).unwrap_err();
+        assert!(err.is::<LostTrack>());
     }
 }
