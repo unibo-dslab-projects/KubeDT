@@ -12,6 +12,7 @@ import (
 
 const DSDDT_CONFIG_KEY = "DSDDT_CONFIG"
 const DSDDT_TOPIC_KEY = "DSDDT_TOPIC"
+const DSDDT_BROKER_KEY = "DSDDT_BROKER"
 
 func mapSourceConfiguration(src *v1.SourceSpec) []*protoconfig.SourceConfiguration_Property {
 	properties := make([]*protoconfig.SourceConfiguration_Property, 0)
