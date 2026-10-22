@@ -88,6 +88,7 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 			Reason:  "InvalidConnectionOptions",
 			Message: err.Error(),
 		})
+		markUnavailable(&source.Status.Conditions, "InvalidConnectionOptions", err.Error())
 		if err := r.Status().Update(ctx, &source); err != nil {
 			log.Error(err, "Failed to update Source status after validation failure")
 			return ctrl.Result{}, err

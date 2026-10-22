@@ -93,6 +93,7 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 			Reason:  "RenderFailed",
 			Message: err.Error(),
 		})
+		markUnavailable(&digitalTwin.Status.Conditions, "RenderFailed", err.Error())
 		if err := r.Status().Update(ctx, digitalTwin); err != nil {
 			log.Error(err, "Failed to update DigitalTwin status after render failure")
 		}
@@ -170,6 +171,7 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		Reason:  "Reconciling",
 		Message: "Waiting for Deployments to become available",
 	})
+	markUnavailable(&digitalTwin.Status.Conditions, "DeploymentsUnavailable", "Waiting for Deployments to become available")
 	if err := r.Status().Update(ctx, digitalTwin); err != nil {
 		log.Error(err, "Failed to update DigitalTwin status waiting for availability")
 		return ctrl.Result{}, err

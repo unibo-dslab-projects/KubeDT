@@ -7,6 +7,7 @@ import (
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -56,6 +57,17 @@ func upsertCronJob(ctx context.Context, c client.Client, desired *batchv1.CronJo
 	}
 	existing.Spec = desired.Spec
 	return c.Update(ctx, &existing)
+}
+
+// markUnavailable sets the Available condition to false: once a resource has been Available, it
+// must not keep reporting it after its workload stops being available or it fails to render.
+func markUnavailable(conditions *[]metav1.Condition, reason, message string) {
+	meta.SetStatusCondition(conditions, metav1.Condition{
+		Type:    typeAvailable,
+		Status:  metav1.ConditionFalse,
+		Reason:  reason,
+		Message: message,
+	})
 }
 
 // isDeploymentAvailable reports whether the Deployment has the Available condition set to true.

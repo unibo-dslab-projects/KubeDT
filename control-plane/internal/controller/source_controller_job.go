@@ -22,6 +22,7 @@ func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerr
 			Reason:  "MissingJobSpec",
 			Message: "Batch sources require connectionOptions.jobSpec",
 		})
+		markUnavailable(&source.Status.Conditions, "MissingJobSpec", "Batch sources require connectionOptions.jobSpec")
 		if err := r.Status().Update(ctx, &source); err != nil {
 			log.Error(err, "Failed to update Source status after missing jobSpec")
 			return controllerruntime.Result{}, err

@@ -68,6 +68,7 @@ func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controll
 			Reason:  "Reconciling",
 			Message: "Waiting for Deployment to become available",
 		})
+		markUnavailable(&source.Status.Conditions, "DeploymentUnavailable", "Waiting for Deployment to become available")
 		if err := r.Status().Update(ctx, &source); err != nil {
 			log.Error(err, "Failed to update Source status waiting for availability")
 			return controllerruntime.Result{}, err

@@ -24,6 +24,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -114,6 +115,27 @@ var _ = Describe("DigitalTwin Controller", func() {
 			service := &corev1.Service{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, service)).To(Succeed())
 			Expect(service.Spec.Selector).To(HaveKeyWithValue("component", deployment.Name))
+		})
+
+		It("clears a stale Available condition", func() {
+			By("Marking the twin Available, as if its Deployments had been available once")
+			twin := &dsddtv1.DigitalTwin{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, twin)).To(Succeed())
+			meta.SetStatusCondition(&twin.Status.Conditions, metav1.Condition{
+				Type: typeAvailable, Status: metav1.ConditionTrue, Reason: "Ready", Message: "was ready",
+			})
+			Expect(k8sClient.Status().Update(ctx, twin)).To(Succeed())
+
+			By("Reconciling while no Deployment is available (envtest runs no Deployment controller)")
+			controllerReconciler := &DigitalTwinReconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
+			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{NamespacedName: typeNamespacedName})
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(k8sClient.Get(ctx, typeNamespacedName, twin)).To(Succeed())
+			available := meta.FindStatusCondition(twin.Status.Conditions, typeAvailable)
+			Expect(available).NotTo(BeNil())
+			Expect(available.Status).To(Equal(metav1.ConditionFalse))
+			Expect(available.Reason).To(Equal("DeploymentsUnavailable"))
 		})
 	})
 })
