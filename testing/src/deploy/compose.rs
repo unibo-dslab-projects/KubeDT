@@ -27,6 +27,8 @@ pub struct Compose {
     external_broker_service: String,
     external_broker_host_port: u16,
     engine: Engine,
+    /// `up` and the flags it is always run with.
+    up: Vec<&'static str>,
 }
 
 impl Compose {
@@ -57,6 +59,13 @@ impl Compose {
         let compose_file = dir.join("compose.yaml");
         std::fs::write(&compose_file, serde_yaml::to_string(&compose)?)?;
 
+        let mut up = vec!["up", "-d", "--no-build"];
+        // Images are pulled before the first run, so a pull never counts in the
+        // deploy time. Compose v1 has no `--pull`, but it only pulls missing images.
+        if opts.engine.compose_supports_pull().await {
+            up.extend(["--pull", "never"]);
+        }
+
         Ok(Compose {
             project: format!("dsddt-bench-{n}"),
             compose_file,
@@ -64,6 +73,7 @@ impl Compose {
             external_broker_service: opts.external_broker_service.clone(),
             external_broker_host_port: opts.external_broker_host_port,
             engine: opts.engine,
+            up,
         })
     }
 
@@ -97,15 +107,9 @@ impl Compose {
                 .iter()
                 .chain([&self.external_broker_host_port]),
         )?;
-        self.compose(&[
-            "up",
-            "-d",
-            "--no-build",
-            "--pull",
-            "never",
-            &self.external_broker_service,
-        ])
-        .await?;
+        let mut args = self.up.clone();
+        args.push(&self.external_broker_service);
+        self.compose(&args).await?;
         wait_for_broker(
             "127.0.0.1",
             self.external_broker_host_port,
@@ -117,8 +121,7 @@ impl Compose {
 
     pub async fn up(&self) -> Result<()> {
         self.check_ports_free(&self.dt_ports)?;
-        self.compose(&["up", "-d", "--no-build", "--pull", "never"])
-            .await
+        self.compose(&self.up).await
     }
 
     pub async fn down(&self) -> Result<()> {

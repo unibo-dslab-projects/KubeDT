@@ -25,6 +25,19 @@ impl Engine {
         cmd
     }
 
+    /// Whether `<engine> compose up` accepts `--pull`: Compose v2 does, Compose
+    /// v1 (`docker-compose`, also what `podman compose` may delegate to) does not.
+    pub async fn compose_supports_pull(self) -> bool {
+        match Command::new(self.bin())
+            .args(["compose", "up", "--help"])
+            .output()
+            .await
+        {
+            Ok(out) => String::from_utf8_lossy(&out.stdout).contains("--pull"),
+            Err(_) => false,
+        }
+    }
+
     pub async fn pull(self, image: &str) -> Result<()> {
         run_checked(Command::new(self.bin()).args(["pull", image]))
             .await
