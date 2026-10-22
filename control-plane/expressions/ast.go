@@ -345,7 +345,7 @@ func (v *ExpressionVisitorImpl) VisitTanh(ctx *TanhContext) (*proto.Expression, 
 	if err != nil {
 		return nil, err
 	}
-	return createFunc(proto.SingleFunctionKind_FUNCTION_ARCTANH, param)
+	return createFunc(proto.SingleFunctionKind_FUNCTION_TANH, param)
 }
 func (v *ExpressionVisitorImpl) VisitArcsinh(ctx *ArcsinhContext) (*proto.Expression, error) {
 	println("In Arcsinh")

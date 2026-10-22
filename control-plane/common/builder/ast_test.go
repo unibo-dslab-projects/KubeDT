@@ -106,3 +106,37 @@ func TestLiteralTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestFunctionsCompileToTheirOperation(t *testing.T) {
+	for name, want := range map[string]proto.SingleFunctionKind{
+		"sin":     proto.SingleFunctionKind_FUNCTION_SIN,
+		"cos":     proto.SingleFunctionKind_FUNCTION_COS,
+		"tan":     proto.SingleFunctionKind_FUNCTION_TAN,
+		"arcsin":  proto.SingleFunctionKind_FUNCTION_ARCSIN,
+		"arccos":  proto.SingleFunctionKind_FUNCTION_ARCCOS,
+		"arctan":  proto.SingleFunctionKind_FUNCTION_ARCTAN,
+		"sinh":    proto.SingleFunctionKind_FUNCTION_SINH,
+		"cosh":    proto.SingleFunctionKind_FUNCTION_COSH,
+		"tanh":    proto.SingleFunctionKind_FUNCTION_TANH,
+		"arcsinh": proto.SingleFunctionKind_FUNCTION_ARCSINH,
+		"arccosh": proto.SingleFunctionKind_FUNCTION_ARCCOSH,
+		"arctanh": proto.SingleFunctionKind_FUNCTION_ARCTANH,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := parse(t, name+"({{a}})").GetFunction().GetSingle().GetKind(); got != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		})
+	}
+	for name, want := range map[string]proto.BiFunctionKind{
+		"pow":  proto.BiFunctionKind_FUNCTION_POW,
+		"root": proto.BiFunctionKind_FUNCTION_ROOT,
+		"log":  proto.BiFunctionKind_FUNCTION_LOG,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := parse(t, name+"({{a}}, 2)").GetFunction().GetBi().GetKind(); got != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		})
+	}
+}
