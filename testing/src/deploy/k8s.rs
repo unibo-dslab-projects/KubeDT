@@ -1,8 +1,9 @@
 //! Deployment on Kubernetes through the DSDDT operator.
 //!
 //! This runs inside the cluster (see `launcher`), so the Services created by
-//! the operator are reached directly by their DNS names. Every run gets a
-//! fresh namespace that is deleted afterwards.
+//! the operator are reached directly, through the ClusterIPs reported by a
+//! watch on the namespace's Services. Every run gets a fresh namespace that is
+//! deleted afterwards.
 //!
 //! Sources do not read from the operator's broker: every namespace gets its
 //! own bare mosquitto (anonymous, no persistence), where the harness publishes.
@@ -15,10 +16,10 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, mpsc, watch};
 use tokio::task::JoinHandle;
 
-use super::{BROKER_PORT, Endpoints};
+use super::{BROKER_PORT, Endpoints, ServiceAddresses};
 use crate::engine::run_checked;
 use crate::report::RunMetrics;
 use crate::stats::describe;
@@ -28,6 +29,8 @@ const GROUP: &str = "dsddt.unibo-dslab-projects.github.io";
 /// One line per watch event: `<name> <status of the Available condition>`.
 const AVAILABLE_JSONPATH: &str =
     r#"jsonpath={.metadata.name}{" "}{.status.conditions[?(@.type=="Available")].status}{"\n"}"#;
+/// One line per watch event: `<Service name> <ClusterIP>`.
+const CLUSTER_IP_JSONPATH: &str = r#"jsonpath={.metadata.name}{" "}{.spec.clusterIP}{"\n"}"#;
 
 pub fn kubectl() -> Command {
     let mut cmd = Command::new("kubectl");
@@ -45,6 +48,7 @@ pub struct K8s {
     cluster_domain: String,
     operator_namespace: String,
     watch: Mutex<Option<AvailabilityWatch>>,
+    services: std::sync::Mutex<Option<ServiceWatch>>,
 }
 
 impl K8s {
@@ -67,6 +71,7 @@ impl K8s {
             cluster_domain: opts.cluster_domain.clone(),
             operator_namespace: opts.operator_namespace.clone(),
             watch: Mutex::new(None),
+            services: std::sync::Mutex::new(None),
         })
     }
 
@@ -81,8 +86,17 @@ impl K8s {
                 BROKER_PORT,
             ),
             dts: (0..self.n)
-                .map(|i| (self.service_host(&manifests::dt_name(i)), self.dt_port))
+                .map(|i| (manifests::dt_name(i), self.dt_port))
                 .collect(),
+            addresses: Some(
+                self.services
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .expect("setup() starts the Service watch")
+                    .addresses
+                    .clone(),
+            ),
         }
     }
 
@@ -90,6 +104,7 @@ impl K8s {
     /// from: it is test infrastructure, so it is not part of the measurements.
     pub async fn setup(&self) -> Result<()> {
         run_checked(kubectl().args(["create", "namespace", &self.namespace])).await?;
+        *self.services.lock().unwrap() = Some(ServiceWatch::start(&self.namespace)?);
         run_checked(
             kubectl()
                 .args(["apply", "-n", &self.namespace, "-f"])
@@ -122,6 +137,7 @@ impl K8s {
 
     pub async fn down(&self) -> Result<()> {
         *self.watch.lock().await = None;
+        *self.services.lock().unwrap() = None;
         run_checked(kubectl().args([
             "delete",
             "namespace",
@@ -250,6 +266,56 @@ impl Drop for AvailabilityWatch {
         for t in &self.tasks {
             t.abort();
         }
+    }
+}
+
+/// `kubectl get services --watch`, publishing every Service's ClusterIP as soon
+/// as it is assigned.
+struct ServiceWatch {
+    addresses: ServiceAddresses,
+    // Killed on drop.
+    _child: Child,
+    task: JoinHandle<()>,
+}
+
+impl ServiceWatch {
+    fn start(namespace: &str) -> Result<Self> {
+        let mut child = kubectl()
+            .args(["get", "services", "-n", namespace])
+            .args(["--watch", "-o", CLUSTER_IP_JSONPATH])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .context("starting kubectl watch on Services")?;
+        let stdout = child.stdout.take().context("kubectl watch has no stdout")?;
+        let (tx, addresses) = watch::channel(HashMap::new());
+        let task = tokio::spawn(async move {
+            let mut lines = BufReader::new(stdout).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let Some((name, ip)) = line.split_once(' ') else {
+                    continue;
+                };
+                let ip = ip.trim();
+                // Headless Services have no ClusterIP to connect to.
+                if ip.is_empty() || ip == "None" {
+                    continue;
+                }
+                tx.send_modify(|m| {
+                    m.insert(name.to_string(), ip.to_string());
+                });
+            }
+        });
+        Ok(ServiceWatch {
+            addresses,
+            _child: child,
+            task,
+        })
+    }
+}
+
+impl Drop for ServiceWatch {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }
 

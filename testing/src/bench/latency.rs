@@ -15,7 +15,7 @@ pub async fn throughput(ctx: &Context, args: &ThroughputArgs) -> Result<Report> 
     let duration = Duration::from_secs(args.duration);
     let timeout = Duration::from_millis(args.timeout_ms);
 
-    let runs = repeat(ctx, 1, async |_: &Deployment, fleet: &mut Fleet| {
+    let runs = repeat(ctx, 1, true, async |_: &Deployment, fleet: &mut Fleet| {
         for _ in 0..args.warmup {
             round_trip(fleet, timeout).await?;
         }
@@ -80,8 +80,9 @@ pub async fn scale(ctx: &Context, args: &ScaleArgs) -> Result<Report> {
     let grace = Duration::from_secs(args.grace);
 
     let mut configs = Vec::new();
-    for &n in &args.dts {
-        let runs = repeat(ctx, n, async |_: &Deployment, fleet: &mut Fleet| {
+    for (i, &n) in args.dts.iter().enumerate() {
+        let last = i + 1 == args.dts.len();
+        let runs = repeat(ctx, n, last, async |_: &Deployment, fleet: &mut Fleet| {
             load::run(fleet, args.rate, duration, grace).await
         })
         .await?;

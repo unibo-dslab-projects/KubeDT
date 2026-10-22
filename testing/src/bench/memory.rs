@@ -28,19 +28,22 @@ const ROLES: [&str; 6] = [
 pub async fn run(ctx: &Context, args: &MemoryArgs) -> Result<Report> {
     let duration = Duration::from_secs(args.duration);
     let every = Duration::from_secs(args.interval.max(1));
+    let grace = Duration::from_secs(args.grace);
 
     let mut configs = Vec::new();
-    for &n in &args.dts {
-        let runs = repeat(ctx, n, async |dep: &Deployment, fleet: &mut Fleet| {
-            let (samples, load) = tokio::join!(
+    for (i, &n) in args.dts.iter().enumerate() {
+        let last = i + 1 == args.dts.len();
+        let runs = repeat(ctx, n, last, async |dep: &Deployment, fleet: &mut Fleet| {
+            let ((samples, failed), load) = tokio::join!(
                 sample(dep, every, duration),
-                load::run(fleet, args.rate, duration, Duration::ZERO),
+                load::run(fleet, args.rate, duration, grace),
             );
             let mut metrics = summarize(
-                &samples?,
+                &samples,
                 &ctx.opts.external_broker_service,
                 &ctx.opts.broker_service,
             );
+            metrics.push(("samples_failed".to_string(), failed as f64));
             // Keep only the traffic counters of the load, not its latencies.
             metrics.extend(
                 load?
@@ -60,6 +63,7 @@ pub async fn run(ctx: &Context, args: &MemoryArgs) -> Result<Report> {
             "rate_per_dt_msg_s": args.rate,
             "duration_s": args.duration,
             "interval_s": args.interval,
+            "grace_s": args.grace,
             "runs": ctx.opts.runs,
         }),
         configs,
@@ -68,16 +72,26 @@ pub async fn run(ctx: &Context, args: &MemoryArgs) -> Result<Report> {
 
 type Sample = Vec<(String, f64)>;
 
-async fn sample(dep: &Deployment, every: Duration, duration: Duration) -> Result<Vec<Sample>> {
+/// Samples every `every` for `duration`. A sample that fails (e.g. a container
+/// exited between listing and measuring) is skipped and counted, rather than
+/// aborting the run. Returns the samples and the number of failed ones.
+async fn sample(dep: &Deployment, every: Duration, duration: Duration) -> (Vec<Sample>, usize) {
     let end = Instant::now() + duration;
     let mut tick = interval(every);
     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut samples = Vec::new();
+    let mut failed = 0;
     while Instant::now() < end {
         tick.tick().await;
-        samples.push(dep.memory().await?);
+        match dep.memory().await {
+            Ok(s) => samples.push(s),
+            Err(e) => {
+                eprintln!("warning: skipping a memory sample: {e:#}");
+                failed += 1;
+            }
+        }
     }
-    Ok(samples)
+    (samples, failed)
 }
 
 /// Classifies a sample by the resource it belongs to. On compose, names look

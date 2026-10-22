@@ -114,7 +114,8 @@ pub struct GlobalOpts {
     #[arg(long, default_value_t = 100, global = true)]
     pub connect_retry_ms: u64,
 
-    /// Leave the last deployment running after the test.
+    /// Leave the last deployment running after the test (the last run of the
+    /// last `--dts` value; earlier configurations are always torn down).
     #[arg(long, global = true)]
     pub keep: bool,
 
@@ -233,6 +234,10 @@ pub struct MemoryArgs {
     /// Interval between two memory samples (s).
     #[arg(long, default_value_t = 2)]
     pub interval: u64,
+    /// Extra time to wait for in-flight messages after the last send (s), so
+    /// they are not counted as lost.
+    #[arg(long, default_value_t = 5)]
+    pub grace: u64,
 }
 
 #[derive(Args, Debug)]

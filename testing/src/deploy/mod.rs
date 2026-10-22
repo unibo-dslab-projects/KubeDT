@@ -3,7 +3,7 @@
 mod compose;
 pub mod k8s;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
@@ -15,11 +15,19 @@ use crate::report::RunMetrics;
 /// Port the MQTT broker listens on.
 pub const BROKER_PORT: u16 = 1883;
 
+/// Service name -> ClusterIP, filled in as the Services appear.
+pub type ServiceAddresses = tokio::sync::watch::Receiver<HashMap<String, String>>;
+
 /// Where the harness reaches the broker and each Digital Twin.
 pub struct Endpoints {
     pub broker: (String, u16),
     /// Host and port of the Digital Twin with index `i`.
     pub dts: Vec<(String, u16)>,
+    /// When set (k8s), the hosts in `dts` are Service names, to be connected to
+    /// through their ClusterIP once the Service exists rather than resolved by
+    /// DNS: looking a name up before its Service exists makes the cluster DNS
+    /// cache the NXDOMAIN answer, delaying the first connection by its TTL.
+    pub addresses: Option<ServiceAddresses>,
 }
 
 pub enum Deployment {

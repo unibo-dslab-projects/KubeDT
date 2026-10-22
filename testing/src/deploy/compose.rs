@@ -75,6 +75,7 @@ impl Compose {
                 .iter()
                 .map(|p| ("127.0.0.1".to_string(), *p))
                 .collect(),
+            addresses: None,
         }
     }
 

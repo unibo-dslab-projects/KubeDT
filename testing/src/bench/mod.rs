@@ -60,7 +60,11 @@ impl Context {
 /// Deploys `n` DTs `--runs` times; on every fresh deployment waits for
 /// convergence and then runs `test`. Returns the metrics of every run
 /// (convergence metrics followed by the test's own).
-pub async fn repeat<F>(ctx: &Context, n: usize, mut test: F) -> Result<Vec<RunMetrics>>
+///
+/// `last` tells whether this is the test's last configuration: only its last
+/// run may be left running by `--keep`, since a kept deployment would still
+/// hold the resources (e.g. host ports) the next configuration needs.
+pub async fn repeat<F>(ctx: &Context, n: usize, last: bool, mut test: F) -> Result<Vec<RunMetrics>>
 where
     F: AsyncFnMut(&Deployment, &mut Fleet) -> Result<RunMetrics>,
 {
@@ -79,7 +83,7 @@ where
             _ = shutdown_requested() => Err(anyhow!("interrupted")),
         };
 
-        let keep = ctx.opts.keep && res.is_ok() && run + 1 == ctx.opts.runs;
+        let keep = ctx.opts.keep && last && res.is_ok() && run + 1 == ctx.opts.runs;
         if keep {
             eprintln!("[dts={n}] leaving {} running", dep.describe());
         } else if let Err(e) = dep.down().await {

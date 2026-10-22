@@ -19,7 +19,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::GlobalOpts;
-use crate::deploy::Endpoints;
+use crate::deploy::{Endpoints, ServiceAddresses};
 use crate::manifests::input_topic;
 
 /// WebSocket endpoint of the Digital Twin streaming its events.
@@ -75,10 +75,11 @@ impl Fleet {
         let (deliveries_tx, deliveries) = mpsc::unbounded_channel();
         let retry = Duration::from_millis(opts.connect_retry_ms);
         for (dt, (host, port)) in endpoints.dts.iter().enumerate() {
-            let url = format!("ws://{host}:{port}{WS_PATH}");
             tasks.push(tokio::spawn(read_ws(
                 dt,
-                url,
+                host.clone(),
+                *port,
+                endpoints.addresses.clone(),
                 retry,
                 shared.clone(),
                 connected_tx.clone(),
@@ -143,7 +144,9 @@ impl Drop for Fleet {
 
 async fn read_ws(
     dt: usize,
-    url: String,
+    host: String,
+    port: u16,
+    mut addresses: Option<ServiceAddresses>,
     retry: Duration,
     shared: Arc<Shared>,
     connected: mpsc::UnboundedSender<usize>,
@@ -151,6 +154,21 @@ async fn read_ws(
 ) {
     let mut was_connected = false;
     loop {
+        let host = match addresses.as_mut() {
+            // Connect to the ClusterIP once the Service exists (see `Endpoints::addresses`).
+            Some(rx) => match rx.wait_for(|m| m.contains_key(&host)).await {
+                Ok(m) => m[&host].clone(),
+                // The watch is gone: the deployment is being torn down.
+                Err(_) => return,
+            },
+            None => host.clone(),
+        };
+        let host = if host.contains(':') {
+            format!("[{host}]")
+        } else {
+            host
+        };
+        let url = format!("ws://{host}:{port}{WS_PATH}");
         let mut ws = match tokio_tungstenite::connect_async(url.as_str()).await {
             Ok((ws, _)) => ws,
             Err(_) => {

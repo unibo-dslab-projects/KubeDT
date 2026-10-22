@@ -10,8 +10,12 @@ use crate::report::{ConfigResult, Report};
 /// Convergence is measured by `repeat` on every deployment; nothing else to do.
 pub async fn run(ctx: &Context, args: &ConvergenceArgs) -> Result<Report> {
     let mut configs = Vec::new();
-    for &n in &args.dts {
-        let runs = repeat(ctx, n, async |_: &Deployment, _: &mut Fleet| Ok(Vec::new())).await?;
+    for (i, &n) in args.dts.iter().enumerate() {
+        let last = i + 1 == args.dts.len();
+        let runs = repeat(ctx, n, last, async |_: &Deployment, _: &mut Fleet| {
+            Ok(Vec::new())
+        })
+        .await?;
         configs.push(ConfigResult::new(format!("dts={n}"), runs));
     }
 

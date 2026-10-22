@@ -55,8 +55,15 @@ impl Engine {
                 bail!("unexpected stats line: {line:?}");
             };
             let used = usage.split('/').next().unwrap_or("").trim();
-            let bytes = parse_size(used).with_context(|| format!("parsing {used:?}"))?;
-            samples.push((name.trim().to_string(), bytes));
+            // E.g. `--` for a container that is starting or stopping: leave it out
+            // of this sample instead of failing the whole sample.
+            match parse_size(used) {
+                Ok(bytes) => samples.push((name.trim().to_string(), bytes)),
+                Err(e) => eprintln!(
+                    "warning: no memory reading for {}: {used:?} ({e:#})",
+                    name.trim()
+                ),
+            }
         }
         Ok(samples)
     }
