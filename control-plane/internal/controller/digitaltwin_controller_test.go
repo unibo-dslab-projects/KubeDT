@@ -21,8 +21,11 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -52,7 +55,16 @@ var _ = Describe("DigitalTwin Controller", func() {
 						Namespace: "default",
 					},
 					Spec: dsddtv1.TemplateSpec{
-						Properties: make([]dsddtv1.TemplateProperties, 0),
+						// A twin needs something to deploy: one constant, so no Source is needed.
+						Properties: []dsddtv1.TemplateProperties{{
+							Name:    "answer",
+							Exposed: true,
+							Source: &dsddtv1.PropertySource{
+								Kind:       dsddtv1.SourceExpression,
+								Expression: ptr.To("42"),
+								Type:       dsddtv1.IntType,
+							},
+						}},
 					},
 				}
 				resource := &dsddtv1.DigitalTwin{
@@ -80,6 +92,9 @@ var _ = Describe("DigitalTwin Controller", func() {
 
 			By("Cleanup the specific resource instance DigitalTwin")
 			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			template := &dsddtv1.Template{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, template)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, template)).To(Succeed())
 		})
 		It("should successfully reconcile the resource", func() {
 			By("Reconciling the created resource")
@@ -92,8 +107,13 @@ var _ = Describe("DigitalTwin Controller", func() {
 				NamespacedName: typeNamespacedName,
 			})
 			Expect(err).NotTo(HaveOccurred())
-			// TODO(user): Add more specific assertions depending on your controller's reconciliation logic.
-			// Example: If you expect a certain status condition after reconciliation, verify it here.
+
+			By("Creating the twin's Deployment and the Service in front of it")
+			deployment := &appsv1.Deployment{}
+			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: resourceName + "-digitaltwin", Namespace: "default"}, deployment)).To(Succeed())
+			service := &corev1.Service{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, service)).To(Succeed())
+			Expect(service.Spec.Selector).To(HaveKeyWithValue("component", deployment.Name))
 		})
 	})
 })
