@@ -120,7 +120,7 @@ func (v *ExpressionVisitorImpl) VisitImmediate(ctx *ImmediateContext) (*proto.Ex
 			return nil, err
 		}
 		immediate = proto.Expression_builder{
-			Type: TypeInt.ToProtobuf(),
+			Type: TypeFloat.ToProtobuf(),
 			Immediate: proto.Immediate_builder{
 				Float: &num,
 			}.Build(),

@@ -89,3 +89,20 @@ func TestOperatorPrecedenceAndAssociativity(t *testing.T) {
 		})
 	}
 }
+
+func TestLiteralTypes(t *testing.T) {
+	for expression, want := range map[string]proto.Type{
+		"2":           proto.Type_INT,
+		"-2":          proto.Type_INT,
+		"2.5":         proto.Type_FLOAT,
+		"-2.5":        proto.Type_FLOAT,
+		"{{a}} * 1.5": proto.Type_FLOAT,
+		"{{a}} * 2":   proto.Type_INT,
+	} {
+		t.Run(expression, func(t *testing.T) {
+			if got := parse(t, expression).GetType(); got != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		})
+	}
+}
