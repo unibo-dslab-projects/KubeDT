@@ -209,6 +209,9 @@ async fn read_ws(
                 }
             }
         }
+        // The DT closed the connection: wait before reconnecting, as after a
+        // failed attempt, instead of retrying in a tight loop.
+        tokio::time::sleep(retry).await;
     }
 }
 
