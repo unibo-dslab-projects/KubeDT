@@ -95,15 +95,22 @@ async fn sample(dep: &Deployment, every: Duration, duration: Duration) -> (Vec<S
 }
 
 /// Classifies a sample by the resource it belongs to. On compose, names look
-/// like `<project>-<service>-<replica>`, with services named by `dtc` after the
+/// like `<project>-<service>-<replica>` (Compose v2) or
+/// `<project>_<service>_<replica>` (Compose v1), with services named by `dtc` after the
 /// resource (`bdt-<i>-...`); on k8s like `<pod>/<container>`, with pods named
 /// after the resource, and the operator's pods prefixed with `operator:`.
 /// DSDDT's internal broker is its own role on both providers: on k8s it runs in
 /// the operator's namespace, so it is matched before the `operator:` prefix.
 fn role(container: &str, external_broker_service: &str, broker_service: &str) -> &'static str {
     let name = container.strip_prefix("operator:").unwrap_or(container);
+    // `service` as a whole component of the name, separated by `-` or `_`.
     let is = |service: &str| {
-        name.starts_with(&format!("{service}-")) || name.contains(&format!("-{service}-"))
+        ["-", "_"].iter().any(|after| {
+            name.starts_with(&format!("{service}{after}"))
+                || ["-", "_"]
+                    .iter()
+                    .any(|before| name.contains(&format!("{before}{service}{after}")))
+        })
     };
     if is(broker_service) {
         "broker"
@@ -167,6 +174,16 @@ fn summarize(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn roles_under_compose_v1_names() {
+        let role = |c| role(c, "external-broker", "vernemq");
+        assert_eq!(role("dsddt-bench-10_bdt-3-digitaltwin_1"), "digitaltwin");
+        assert_eq!(role("dsddt-bench-10_bsrc-3-source_1"), "source");
+        assert_eq!(role("dsddt-bench-10_external-broker_1"), "external_broker");
+        assert_eq!(role("dsddt-bench-10_vernemq_1"), "broker");
+        assert_eq!(role("dsddt-bench-10_something-else_1"), "other");
+    }
 
     #[test]
     fn roles_and_summary() {
