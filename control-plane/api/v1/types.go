@@ -19,6 +19,8 @@ func (v ValueType) ToAst() expressions.ExpressionType {
 		return expressions.TypeFloat
 	} else if v == BooleanType {
 		return expressions.TypeBool
+	} else if v == StringType {
+		return expressions.TypeString
 	} else {
 		return expressions.TypeInvalid
 	}
@@ -31,6 +33,8 @@ func FromAst(expressionType expressions.ExpressionType) ValueType {
 		return FloatType
 	} else if expressionType == expressions.TypeInt {
 		return IntType
+	} else if expressionType == expressions.TypeString {
+		return StringType
 	}
 	panic("found invalid type")
 }

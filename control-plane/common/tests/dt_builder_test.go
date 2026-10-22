@@ -947,3 +947,63 @@ func TestPropertyWithoutSourceIsAnError(t *testing.T) {
 		t.Errorf("expected a missing-source error, got %v", err)
 	}
 }
+
+// stringProvider has a Source "state" providing a String measure, and a Template "labelled" with a
+// String slot "state" plus, if expression is not empty, an Expression property "derived" of type typ.
+func stringProvider(expression string, typ dsddtv1.ValueType) MockConfigProvider {
+	provider := inclusionProvider()
+	provider.sources["state"] = dsddtv1.Source{
+		ObjectMeta: metav1.ObjectMeta{Name: "state"},
+		Spec: dsddtv1.SourceSpec{
+			Provides: []dsddtv1.ProvidedMeasure{{Name: "state", Type: dsddtv1.StringType}},
+		},
+	}
+	properties := []dsddtv1.TemplateProperties{{
+		Name:    "state",
+		Exposed: true,
+		Source:  &dsddtv1.PropertySource{Kind: dsddtv1.SourceSlot, Type: dsddtv1.StringType},
+	}}
+	if expression != "" {
+		properties = append(properties, dsddtv1.TemplateProperties{
+			Name:    "derived",
+			Exposed: true,
+			Source:  &dsddtv1.PropertySource{Kind: dsddtv1.SourceExpression, Expression: &expression, Type: typ},
+		})
+	}
+	provider.templates["labelled"] = dsddtv1.Template{
+		ObjectMeta: metav1.ObjectMeta{Name: "labelled"},
+		Spec:       dsddtv1.TemplateSpec{Properties: properties},
+	}
+	return provider
+}
+
+func stringTwin() dsddtv1.DigitalTwin {
+	return dsddtv1.DigitalTwin{
+		ObjectMeta: metav1.ObjectMeta{Name: "string-dt"},
+		Spec: dsddtv1.DigitalTwinSpec{
+			Template: dsddtv1.TwinTemplate{Name: "labelled", With: map[string]string{"state": "state/state"}},
+		},
+	}
+}
+
+func TestStringSlotRenders(t *testing.T) {
+	provider := stringProvider("", "")
+	if _, err := builder.RenderDigitalTwin(&provider, stringTwin()); err != nil {
+		t.Errorf("unexpected error: %s", err)
+	}
+}
+
+func TestStringExpressionPropertyIsAnError(t *testing.T) {
+	provider := stringProvider("{{state}}", dsddtv1.StringType)
+	_, err := builder.RenderDigitalTwin(&provider, stringTwin())
+	if err == nil || !strings.Contains(err.Error(), "cannot have type String") {
+		t.Errorf("expected a String expression error, got %v", err)
+	}
+}
+
+func TestStringVariableInArithmeticIsATypeError(t *testing.T) {
+	provider := stringProvider("{{state}} + 1", dsddtv1.IntType)
+	if _, err := builder.RenderDigitalTwin(&provider, stringTwin()); err == nil {
+		t.Error("expected a type error")
+	}
+}

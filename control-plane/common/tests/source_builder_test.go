@@ -154,3 +154,22 @@ func TestCustomJobSourcePreservesSpec(t *testing.T) {
 		t.Errorf("RenderSourceJob mutated the source's CustomJobSpec")
 	}
 }
+
+func TestStringMeasureRenders(t *testing.T) {
+	mockProvider := MockConfigProvider{}
+	source := dsddtv1.Source{
+		ObjectMeta: metav1.ObjectMeta{Name: "state"},
+		Spec: dsddtv1.SourceSpec{
+			ConnectionOptions: dsddtv1.ConnectionOptions{
+				Host:        "mqtt.example.com",
+				MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "state"},
+			},
+			Protocol: dsddtv1.ProtocolMQTT,
+			Provides: []dsddtv1.ProvidedMeasure{{Name: "state", Type: dsddtv1.StringType}},
+		},
+	}
+	pod := builder.RenderSource(&mockProvider, &source)
+	if len(pod.Containers) != 1 {
+		t.Fatalf("expected 1 container, got %d", len(pod.Containers))
+	}
+}

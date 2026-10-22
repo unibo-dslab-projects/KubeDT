@@ -13,6 +13,8 @@ const (
 	TypeBool ExpressionType = iota
 	TypeFloat
 	TypeInt
+	// Strings can be carried by Sources and slots, but no expression operates on them.
+	TypeString
 	TypeInvalid = 99
 )
 
@@ -27,11 +29,17 @@ func (expressionType ExpressionType) ToProtobuf() *proto.Type {
 	case TypeInt:
 		t := proto.Type_INT
 		return &t
+	case TypeString:
+		t := proto.Type_STRING
+		return &t
 	}
 	panic("unknown expression type")
 }
 
 func (expressionType ExpressionType) ToString() string {
+	if expressionType == TypeInvalid {
+		return "invalid"
+	}
 	return typeToString(*expressionType.ToProtobuf())
 }
 
@@ -42,6 +50,8 @@ func typeToString(t proto.Type) string {
 		return "int"
 	} else if t == proto.Type_FLOAT {
 		return "float"
+	} else if t == proto.Type_STRING {
+		return "string"
 	} else {
 		return "unknown"
 	}

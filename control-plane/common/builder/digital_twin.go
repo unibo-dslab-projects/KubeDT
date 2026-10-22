@@ -34,18 +34,18 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
+			if property.Source.Type == kdtv1.StringType {
+				return nil, fmt.Errorf("expression property '%s' cannot have type String: "+
+					"expressions only produce Int, Float or Boolean values", property.Name)
+			}
 			v := expressions.ExpressionVisitorImpl{Variables: typingInfo}
 			ast, err := parseExpression(*property.Source.Expression, &v)
 			if err != nil {
 				return nil, err
 			}
 			if ast.GetType() != *property.Source.Type.ToAst().ToProtobuf() {
-				// TODO better error message
-				return nil, errors.New(fmt.Sprintf(
-					"Expected type %s (%d), found type %d",
-					property.Source.Type,
-					*property.Source.Type.ToAst().ToProtobuf(),
-					ast.GetType()))
+				return nil, fmt.Errorf("expression of property '%s' has type %s, but the property is declared %s",
+					property.Name, ast.GetType(), property.Source.Type)
 			}
 			usedTopics := map[string]string{}
 			for _, variable := range v.UsedVariables {
