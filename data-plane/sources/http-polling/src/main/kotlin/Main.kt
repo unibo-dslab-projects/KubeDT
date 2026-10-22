@@ -27,6 +27,6 @@ suspend fun main() {
     val e2eEvent = ev.with { event { endToEndId = ev.id } }
     val (brokerHost, brokerPort) = getBroker()
     val eventBus = MqttEventBus(brokerHost, brokerPort.toUInt())
-    eventBus.publish(getTopic(), e2eEvent.toByteArray())
+    eventBus.publish("${getTopic()}/${value.first}", e2eEvent.toByteArray())
     eventBus.disconnect()
 }

@@ -29,5 +29,5 @@ fun main() = runBlocking {
         .flatMapConcat { parser(it).asFlow() }
         .map { Pair(it.first, buildEvent(it.second)) }
         .map { (a, b) -> a to b.with { event { endToEndId = b.id } } }
-        .collect { eventBus.publish(outputTopic, it.second.toByteArray()) }
+        .collect { eventBus.publish("$outputTopic/${it.first}", it.second.toByteArray()) }
 }
