@@ -39,8 +39,9 @@ WHITESP: ('\t' | '\n' | ' ' | '\r')+ -> channel(HIDDEN);
 COMMA: ',';
 LPAR: '(';
 RPAR: ')';
-NUMBER: ('1'..'9')('0'..'9')*;
-DECIMAL: ('1'..'9')('0'..'9')*'.'('0'..'9')+;
+// No leading zeros, but 0 itself (and 0.5) are valid.
+NUMBER: '0' | ('1'..'9')('0'..'9')*;
+DECIMAL: ('0' | ('1'..'9')('0'..'9')*)'.'('0'..'9')+;
 PLUS: '+';
 MINUS: '-';
 TIMES: '*';

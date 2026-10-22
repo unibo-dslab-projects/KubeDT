@@ -140,3 +140,20 @@ func TestFunctionsCompileToTheirOperation(t *testing.T) {
 		})
 	}
 }
+
+func TestLiteralsMayBeZeroOrStartWithZero(t *testing.T) {
+	for expression, want := range map[string]string{
+		"0":           "0",
+		"0.5":         "0.5",
+		"-0.25":       "-0.25",
+		"10":          "10",
+		"{{a}} * 0.5": "(a * 0.5)",
+		"{{a}} + 0":   "(a + 0)",
+	} {
+		t.Run(expression, func(t *testing.T) {
+			if got := show(parse(t, expression)); got != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		})
+	}
+}
