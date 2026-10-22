@@ -12,6 +12,7 @@ import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.engine.cio.*
 import io.ktor.client.request.*
+import kotlinx.coroutines.future.await
 
 suspend fun main() {
     val config = getSourceConfig()
@@ -27,6 +28,8 @@ suspend fun main() {
     val e2eEvent = ev.with { event { endToEndId = ev.id } }
     val (brokerHost, brokerPort) = getBroker()
     val eventBus = MqttEventBus(brokerHost, brokerPort.toUInt())
-    eventBus.publish("${getTopic()}/${value.first}", e2eEvent.toByteArray())
-    eventBus.disconnect()
+    // Wait for the broker's acknowledgement before disconnecting, or the process can exit
+    // before the value is sent. A failed publish throws, so the Job is retried.
+    eventBus.publish("${getTopic()}/${value.first}", e2eEvent.toByteArray()).await()
+    eventBus.disconnect().await()
 }
