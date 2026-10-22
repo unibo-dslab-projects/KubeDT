@@ -31,6 +31,7 @@ import (
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
 	"unibo-dslab-projects.github.io/dsddt/common/builder"
@@ -187,11 +188,20 @@ func (r *DigitalTwinReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 }
 
 // SetupWithManager sets up the controller with the Manager.
+// Besides its own objects, a twin is re-rendered when its Template, a Source it reads from or a
+// twin it includes changes (see digitaltwin_dependencies.go). A change to a twin re-renders the
+// twins including it, and their status updates in turn the twins including those.
 func (r *DigitalTwinReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if err := indexTwinDependencies(context.Background(), mgr.GetFieldIndexer()); err != nil {
+		return err
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&dsddtv1.DigitalTwin{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
+		Watches(&dsddtv1.Template{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinTemplateKey))).
+		Watches(&dsddtv1.Source{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinSourcesKey))).
+		Watches(&dsddtv1.DigitalTwin{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinIncludesKey))).
 		Named("digitaltwin").
 		Complete(r)
 }
