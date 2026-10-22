@@ -386,22 +386,29 @@ async fn pod_memory(namespace: &str, prefix: &str) -> Result<Vec<(String, f64)>>
 /// Parses a Kubernetes resource quantity (`123456Ki`, `12M`, `1e3`, ...).
 fn parse_quantity(s: &str) -> Result<f64> {
     let split = s
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+')))
         .unwrap_or(s.len());
     let (num, suffix) = s.split_at(split);
     let value: f64 = num.parse()?;
     let mult = match suffix {
         "" => 1.0,
+        "n" => 1e-9,
+        "u" => 1e-6,
         "m" => 1e-3,
         "k" => 1e3,
         "M" => 1e6,
         "G" => 1e9,
         "T" => 1e12,
-        "Ki" => 1024.0,
-        "Mi" => 1024.0 * 1024.0,
-        "Gi" => 1024.0 * 1024.0 * 1024.0,
-        "Ti" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
-        s if s.starts_with(['e', 'E']) => 10f64.powi(s[1..].parse()?),
+        "P" => 1e15,
+        "E" => 1e18,
+        "Ki" => 1024f64,
+        "Mi" => 1024f64.powi(2),
+        "Gi" => 1024f64.powi(3),
+        "Ti" => 1024f64.powi(4),
+        "Pi" => 1024f64.powi(5),
+        "Ei" => 1024f64.powi(6),
+        // A decimal exponent (`2e3`, `1E-2`); a bare `E` is the exa suffix above.
+        s if s.len() > 1 && s.starts_with(['e', 'E']) => 10f64.powi(s[1..].parse()?),
         other => bail!("unknown quantity suffix {other:?}"),
     };
     Ok(value * mult)
@@ -419,5 +426,12 @@ mod tests {
         assert_eq!(parse_quantity("1234").unwrap(), 1234.0);
         assert_eq!(parse_quantity("2e3").unwrap(), 2000.0);
         assert!(parse_quantity("1Xi").is_err());
+        assert_eq!(parse_quantity("1E").unwrap(), 1e18);
+        assert_eq!(parse_quantity("2P").unwrap(), 2e15);
+        assert_eq!(parse_quantity("1Pi").unwrap(), 1024f64.powi(5));
+        assert_eq!(parse_quantity("1Ei").unwrap(), 1024f64.powi(6));
+        assert_eq!(parse_quantity("1E2").unwrap(), 100.0);
+        assert_eq!(parse_quantity("1500n").unwrap(), 1500e-9);
+        assert_eq!(parse_quantity("+3k").unwrap(), 3e3);
     }
 }
