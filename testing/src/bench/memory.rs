@@ -6,11 +6,11 @@ use serde_json::json;
 use tokio::time::{Instant, MissedTickBehavior, interval};
 
 use super::{Context, load, repeat};
+use crate::MemoryArgs;
 use crate::deploy::Deployment;
 use crate::fleet::Fleet;
 use crate::report::{ConfigResult, Report, RunMetrics};
 use crate::stats::mean;
-use crate::MemoryArgs;
 
 const MB: f64 = 1024.0 * 1024.0;
 const ROLES: [&str; 5] = ["digitaltwin", "source", "broker", "operator", "other"];
@@ -110,7 +110,10 @@ fn summarize(samples: &[Sample], broker_service: &str) -> RunMetrics {
     let mut metrics = vec![
         ("samples".to_string(), samples.len() as f64),
         ("total_mib_mean".to_string(), mean(&totals)),
-        ("total_mib_max".to_string(), totals.iter().copied().fold(f64::NAN, f64::max)),
+        (
+            "total_mib_max".to_string(),
+            totals.iter().copied().fold(f64::NAN, f64::max),
+        ),
     ];
     for r in ROLES {
         let Some((sums, counts)) = by_role.get(r) else {
@@ -129,13 +132,25 @@ mod tests {
 
     #[test]
     fn roles_and_summary() {
-        assert_eq!(role("dsddt-bench-10-bdt-3-digitaltwin-1", "broker"), "digitaltwin");
+        assert_eq!(
+            role("dsddt-bench-10-bdt-3-digitaltwin-1", "broker"),
+            "digitaltwin"
+        );
         assert_eq!(role("dsddt-bench-10-bsrc-3-source-1", "broker"), "source");
         assert_eq!(role("dsddt-bench-10-broker-1", "broker"), "broker");
-        assert_eq!(role("bdt-3-7f9c-abcde/digitaltwin", "broker"), "digitaltwin");
-        assert_eq!(role("bsrc-3-deployment-7f9c-abcde/source", "broker"), "source");
+        assert_eq!(
+            role("bdt-3-7f9c-abcde/digitaltwin", "broker"),
+            "digitaltwin"
+        );
+        assert_eq!(
+            role("bsrc-3-deployment-7f9c-abcde/source", "broker"),
+            "source"
+        );
         assert_eq!(role("broker-5d8b-xyz/mosquitto", "broker"), "broker");
-        assert_eq!(role("operator:k8s-controller-manager-1/manager", "broker"), "operator");
+        assert_eq!(
+            role("operator:k8s-controller-manager-1/manager", "broker"),
+            "operator"
+        );
 
         let s = vec![
             ("p-bdt-0-digitaltwin-1".to_string(), 10.0 * MB),

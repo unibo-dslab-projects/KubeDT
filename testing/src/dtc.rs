@@ -43,7 +43,12 @@ pub async fn ensure(opts: &GlobalOpts) -> Result<PathBuf> {
     let mut cmd = Command::new(opts.engine.bin());
     cmd.args(["run", "--rm"])
         .args(["-e", "CGO_ENABLED=0", "-e", "GOFLAGS=-buildvcs=false"])
-        .args(["-e", "GOCACHE=/gocache/build", "-e", "GOMODCACHE=/gocache/mod"])
+        .args([
+            "-e",
+            "GOCACHE=/gocache/build",
+            "-e",
+            "GOMODCACHE=/gocache/mod",
+        ])
         .args(["-v", "dsddt-bench-gocache:/gocache"])
         .arg("-v")
         .arg(format!("{}:/src:ro,z", control_plane.display()))

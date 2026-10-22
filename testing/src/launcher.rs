@@ -32,7 +32,9 @@ pub async fn run(opts: &GlobalOpts) -> Result<Report> {
     args.extend(["--in-cluster", "--work-dir", AGENT_WORK_DIR].map(String::from));
 
     let manifest = agent_manifest(opts, &job, &args);
-    apply(&manifest).await.context("creating the benchmark Job")?;
+    apply(&manifest)
+        .await
+        .context("creating the benchmark Job")?;
     eprintln!("Started Job {ns}/{job} (image {})", opts.agent_image);
 
     let res = tokio::select! {
@@ -42,7 +44,8 @@ pub async fn run(opts: &GlobalOpts) -> Result<Report> {
     if res.is_err() {
         // The agent cleans up its namespace on SIGTERM.
         eprintln!("Deleting Job {ns}/{job} ...");
-        let _ = run_checked(kubectl().args(["delete", "job", &job, "-n", ns, "--wait=false"])).await;
+        let _ =
+            run_checked(kubectl().args(["delete", "job", &job, "-n", ns, "--wait=false"])).await;
     }
     res
 }
@@ -155,7 +158,10 @@ async fn apply(manifest: &serde_json::Value) -> Result<()> {
     drop(stdin);
     let out = child.wait_with_output().await?;
     if !out.status.success() {
-        bail!("kubectl apply failed: {}", String::from_utf8_lossy(&out.stderr));
+        bail!(
+            "kubectl apply failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
     Ok(())
 }
@@ -206,7 +212,11 @@ async fn check_pod_startable(ns: &str, job: &str) -> Result<()> {
     for reason in reasons.split_whitespace() {
         if matches!(
             reason,
-            "ErrImagePull" | "ImagePullBackOff" | "InvalidImageName" | "ErrImageNeverPull" | "CreateContainerConfigError"
+            "ErrImagePull"
+                | "ImagePullBackOff"
+                | "InvalidImageName"
+                | "ErrImageNeverPull"
+                | "CreateContainerConfigError"
         ) {
             bail!("the benchmark pod cannot start: {reason}");
         }
@@ -222,7 +232,10 @@ async fn follow(ns: &str, job: &str) -> Result<Report> {
         match job_state(ns, job).await? {
             JobState::Active => {}
             JobState::Succeeded => break,
-            JobState::Failed => bail!("the benchmark Job failed:\n{}", logs_tail(ns, &target).await),
+            JobState::Failed => bail!(
+                "the benchmark Job failed:\n{}",
+                logs_tail(ns, &target).await
+            ),
         }
 
         // After a disconnection only show what is new.

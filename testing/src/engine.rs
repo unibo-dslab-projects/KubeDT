@@ -19,7 +19,9 @@ impl Engine {
     /// `<engine> compose -p <project> -f <file> <args...>`
     pub fn compose(self, project: &str, file: &Path, args: &[&str]) -> Command {
         let mut cmd = Command::new(self.bin());
-        cmd.args(["compose", "-p", project, "-f"]).arg(file).args(args);
+        cmd.args(["compose", "-p", project, "-f"])
+            .arg(file)
+            .args(args);
         cmd
     }
 
@@ -37,7 +39,12 @@ impl Engine {
         }
         let out = run_checked(
             Command::new(self.bin())
-                .args(["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"])
+                .args([
+                    "stats",
+                    "--no-stream",
+                    "--format",
+                    "{{.Name}}\t{{.MemUsage}}",
+                ])
                 .args(ids),
         )
         .await?;

@@ -207,7 +207,10 @@ impl AvailabilityWatch {
         let (tx, events) = mpsc::unbounded_channel();
         let mut children = Vec::new();
         let mut tasks = Vec::new();
-        for (kind, resource) in [(Kind::Source, "sources"), (Kind::DigitalTwin, "digitaltwins")] {
+        for (kind, resource) in [
+            (Kind::Source, "sources"),
+            (Kind::DigitalTwin, "digitaltwins"),
+        ] {
             let mut child = kubectl()
                 .args(["get", &format!("{resource}.{GROUP}"), "-n", namespace])
                 .args(["--watch", "-o", AVAILABLE_JSONPATH])

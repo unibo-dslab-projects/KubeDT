@@ -193,8 +193,14 @@ async fn converge(opts: &GlobalOpts, fleet: &mut Fleet, t0: Instant) -> Result<R
     let mut conv: Vec<f64> = converged.into_iter().flatten().collect();
     ws.sort_by(f64::total_cmp);
     let mut metrics = vec![
-        ("convergence_s".to_string(), conv.iter().copied().fold(0.0, f64::max)),
-        ("ws_ready_max_s".to_string(), ws.last().copied().unwrap_or(f64::NAN)),
+        (
+            "convergence_s".to_string(),
+            conv.iter().copied().fold(0.0, f64::max),
+        ),
+        (
+            "ws_ready_max_s".to_string(),
+            ws.last().copied().unwrap_or(f64::NAN),
+        ),
     ];
     if n > 1 {
         describe("dt_convergence_s", &mut conv, &mut metrics);

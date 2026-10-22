@@ -2,10 +2,10 @@ use anyhow::Result;
 use serde_json::json;
 
 use super::{Context, repeat};
+use crate::ConvergenceArgs;
 use crate::deploy::Deployment;
 use crate::fleet::Fleet;
 use crate::report::{ConfigResult, Report};
-use crate::ConvergenceArgs;
 
 /// Convergence is measured by `repeat` on every deployment; nothing else to do.
 pub async fn run(ctx: &Context, args: &ConvergenceArgs) -> Result<Report> {

@@ -65,7 +65,10 @@ pub fn describe(prefix: &str, samples: &mut [f64], out: &mut Vec<(String, f64)>)
     out.push((format!("{prefix}_p50"), percentile(samples, 50.0)));
     out.push((format!("{prefix}_p90"), percentile(samples, 90.0)));
     out.push((format!("{prefix}_p99"), percentile(samples, 99.0)));
-    out.push((format!("{prefix}_max"), samples.last().copied().unwrap_or(f64::NAN)));
+    out.push((
+        format!("{prefix}_max"),
+        samples.last().copied().unwrap_or(f64::NAN),
+    ));
 }
 
 #[cfg(test)]

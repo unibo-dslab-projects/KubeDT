@@ -9,7 +9,12 @@ use crate::stats::describe;
 
 /// Sends `rate` messages per second to every DT for `duration`, spread evenly
 /// (round robin), then waits up to `grace` for the remaining deliveries.
-pub async fn run(fleet: &mut Fleet, rate: f64, duration: Duration, grace: Duration) -> Result<RunMetrics> {
+pub async fn run(
+    fleet: &mut Fleet,
+    rate: f64,
+    duration: Duration,
+    grace: Duration,
+) -> Result<RunMetrics> {
     let n = fleet.len();
     let start = Instant::now();
     let end = start + duration;
@@ -58,7 +63,10 @@ pub async fn run(fleet: &mut Fleet, rate: f64, duration: Duration, grace: Durati
         ("received".to_string(), received as f64),
         ("lost".to_string(), sent.saturating_sub(received) as f64),
         ("unexpected".to_string(), fleet.unexpected() as f64),
-        ("send_rate_msg_s".to_string(), sent as f64 / duration.as_secs_f64()),
+        (
+            "send_rate_msg_s".to_string(),
+            sent as f64 / duration.as_secs_f64(),
+        ),
     ];
     if sent > 0 {
         describe("latency_ms", &mut latencies_ms, &mut metrics);

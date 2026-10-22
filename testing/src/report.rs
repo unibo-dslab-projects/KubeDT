@@ -44,7 +44,11 @@ impl ConfigResult {
             label: label.into(),
             runs: runs
                 .into_iter()
-                .map(|r| r.into_iter().map(|(k, v)| (k, v.is_finite().then_some(v))).collect())
+                .map(|r| {
+                    r.into_iter()
+                        .map(|(k, v)| (k, v.is_finite().then_some(v)))
+                        .collect()
+                })
                 .collect(),
             summary,
             order,
