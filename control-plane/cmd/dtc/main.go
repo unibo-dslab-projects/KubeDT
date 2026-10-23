@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"time"
 
 	compose "github.com/compose-spec/compose-go/v2/types"
 	"unibo-dslab-projects.github.io/dsddt/common/builder"
@@ -21,12 +22,22 @@ func main() {
 	// Add VerneMQ broker service so all components can reach it by name.
 	brokerEnv := "on"
 	eula := "yes"
+	healthInterval := compose.Duration(2 * time.Second)
+	healthTimeout := compose.Duration(5 * time.Second)
+	healthRetries := uint64(30)
 	project.Services[brokerServiceName] = compose.ServiceConfig{
 		Name:  brokerServiceName,
 		Image: brokerComposeImage,
 		Environment: compose.MappingWithEquals{
 			"DOCKER_VERNEMQ_ALLOW_ANONYMOUS": &brokerEnv,
 			"DOCKER_VERNEMQ_ACCEPT_EULA":     &eula,
+		},
+		// Healthy once the broker answers, which the other services wait for (see below).
+		HealthCheck: &compose.HealthCheckConfig{
+			Test:     compose.HealthCheckTest{"CMD-SHELL", "vernemq ping | grep -q pong"},
+			Interval: &healthInterval,
+			Timeout:  &healthTimeout,
+			Retries:  &healthRetries,
 		},
 	}
 
@@ -51,6 +62,18 @@ func main() {
 			}
 		}
 	}
+	// Compose starts every service at once, and a component that cannot reach the broker at
+	// startup exits (nothing restarts it, unlike on Kubernetes): every service waits for the broker.
+	for name, svc := range project.Services {
+		if name == brokerServiceName {
+			continue
+		}
+		svc.DependsOn = compose.DependsOnConfig{
+			brokerServiceName: {Condition: compose.ServiceConditionHealthy, Required: true},
+		}
+		project.Services[name] = svc
+	}
+
 	y, err := project.MarshalYAML()
 	if err != nil {
 		log.Fatal(err)
