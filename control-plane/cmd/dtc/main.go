@@ -63,7 +63,7 @@ func main() {
 		}
 	}
 	// Compose starts every service at once, and a component that cannot reach the broker at
-	// startup exits (nothing restarts it, unlike on Kubernetes): every service waits for the broker.
+	// startup exits: every service waits for the broker, and is restarted if it exits anyway.
 	for name, svc := range project.Services {
 		if name == brokerServiceName {
 			continue
@@ -71,6 +71,10 @@ func main() {
 		svc.DependsOn = compose.DependsOnConfig{
 			brokerServiceName: {Condition: compose.ServiceConditionHealthy, Required: true},
 		}
+		// Not every compose implementation waits for the condition above (and a broker can report
+		// healthy before accepting connections): a component that exits because it could not reach
+		// the broker is restarted, as Kubernetes would.
+		svc.Restart = compose.RestartPolicyOnFailure
 		project.Services[name] = svc
 	}
 

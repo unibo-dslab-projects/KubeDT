@@ -56,6 +56,7 @@ impl Compose {
         let (mut compose, dt_ports) = publish_ports(&raw, opts, n)
             .with_context(|| format!("post-processing {}", rendered.display()))?;
         add_broker(&mut compose, opts)?;
+        environment_as_lists(&mut compose)?;
         let compose_file = dir.join("compose.yaml");
         std::fs::write(&compose_file, serde_yaml::to_string(&compose)?)?;
 
@@ -259,6 +260,41 @@ ports: ['127.0.0.1:{host}:{port}']
     Ok(())
 }
 
+/// Rewrites every service's `environment` mapping as a list of `KEY=value` strings.
+///
+/// The file is re-serialised by serde_yaml (YAML 1.2), which writes values such as `yes` and `on`
+/// without quotes, while podman-compose and Compose v1 read it with PyYAML (YAML 1.1), which turns
+/// them into booleans: VerneMQ then gets `DOCKER_VERNEMQ_ACCEPT_EULA=True` and refuses to start.
+/// A list item is always a string, whatever the YAML version.
+fn environment_as_lists(doc: &mut Value) -> Result<()> {
+    let services = doc["services"]
+        .as_mapping_mut()
+        .context("compose file has no services")?;
+    for svc in services.values_mut() {
+        let Some(env) = svc.get_mut("environment") else {
+            continue;
+        };
+        let Some(mapping) = env.as_mapping() else {
+            continue; // already a list
+        };
+        let mut list = Vec::with_capacity(mapping.len());
+        for (key, value) in mapping {
+            let key = key
+                .as_str()
+                .context("environment variable name is not a string")?;
+            list.push(Value::String(match value {
+                Value::Null => key.to_string(),
+                Value::String(s) => format!("{key}={s}"),
+                Value::Bool(b) => format!("{key}={b}"),
+                Value::Number(n) => format!("{key}={n}"),
+                other => bail!("environment variable {key} has a non-scalar value: {other:?}"),
+            }));
+        }
+        *env = Value::Sequence(list);
+    }
+    Ok(())
+}
+
 /// Waits until the broker completes an MQTT handshake. A TCP connection alone
 /// is not enough: the engine's port proxy accepts it before mosquitto listens.
 async fn wait_for_broker(host: &str, port: u16, timeout: Duration) -> Result<()> {
@@ -358,5 +394,38 @@ services:
         assert!(publish_ports(RAW, &clash, 2).is_err());
         let overlap = T::parse_from(["t", "--external-broker-host-port", "20001"]).g;
         assert!(publish_ports(RAW, &overlap, 2).is_err());
+    }
+
+    #[test]
+    fn environment_becomes_a_list_of_strings() {
+        let mut doc: Value = serde_yaml::from_str(
+            "services:
+  vernemq:
+    image: vernemq
+    environment:
+      DOCKER_VERNEMQ_ACCEPT_EULA: \"yes\"
+      DOCKER_VERNEMQ_ALLOW_ANONYMOUS: \"on\"
+      EMPTY:
+  other:
+    image: x
+",
+        )
+        .unwrap();
+        environment_as_lists(&mut doc).unwrap();
+        let env: Vec<&str> = doc["services"]["vernemq"]["environment"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            env,
+            [
+                "DOCKER_VERNEMQ_ACCEPT_EULA=yes",
+                "DOCKER_VERNEMQ_ALLOW_ANONYMOUS=on",
+                "EMPTY"
+            ]
+        );
+        assert!(doc["services"]["other"].get("environment").is_none());
     }
 }
