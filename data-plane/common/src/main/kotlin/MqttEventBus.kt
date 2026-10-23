@@ -93,7 +93,7 @@ class MqttEventBus(
 ) {
     private val client = run {
         // Reconnect only once a connection has succeeded: if the broker is down at startup,
-        // connect() throws and the process exits, so Kubernetes restarts it.
+        // the process exits, so Kubernetes (or compose) restarts it.
         val connectedOnce = AtomicBoolean(false)
         val builder = MqttClient.builder()
             .identifier(UUID.randomUUID().toString())
@@ -128,7 +128,14 @@ class MqttEventBus(
             }
             auth.applySimpleAuth()
         }
-        connect.send()
+        try {
+            connect.send()
+        } catch (e: Exception) {
+            // Exit explicitly: throwing only ends the calling thread, and the threads of a bus
+            // connected earlier would keep a half-connected process running forever.
+            System.err.println("Cannot connect to MQTT broker $host:$port: ${e.message}; exiting")
+            exitProcess(1)
+        }
         blockingClient.toAsync()
     }
 
