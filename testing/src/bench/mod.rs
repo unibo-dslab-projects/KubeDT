@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
 use tokio::sync::watch;
-use tokio::time::{MissedTickBehavior, interval, sleep_until};
+use tokio::time::{MissedTickBehavior, interval, interval_at, sleep_until};
 
 use crate::deploy::Deployment;
 use crate::fleet::Fleet;
@@ -81,8 +81,8 @@ pub async fn repeat<F>(ctx: &Context, n: usize, last: bool, mut test: F) -> Resu
 where
     F: AsyncFnMut(&Deployment, &mut Fleet) -> Result<RunMetrics>,
 {
-    let dep = Deployment::prepare(ctx, n).await?;
-    ctx.pull(&dep).await?;
+    let dep = timed(n, "prepare", Deployment::prepare(ctx, n)).await?;
+    timed(n, "pull", ctx.pull(&dep)).await?;
     eprintln!("[dts={n}] {}", dep.describe());
 
     let mut results = Vec::with_capacity(ctx.opts.runs);
@@ -93,19 +93,26 @@ where
         }
         eprintln!("[dts={n}] run {}/{}", run + 1, ctx.opts.runs);
         // Leftovers of an interrupted previous execution.
-        let _ = dep.down().await;
+        let _ = timed(n, "clean up leftovers", dep.down()).await;
 
+        let started = Instant::now();
         let res = tokio::select! {
-            r = one_run(ctx, &dep, run, &mut test) => r,
+            r = one_run(ctx, &dep, n, run, &mut test) => r,
             _ = ctx.shutdown_requested() => Err(anyhow!("interrupted")),
         };
 
         let keep = ctx.opts.keep && last && res.is_ok() && run + 1 == ctx.opts.runs;
         if keep {
             eprintln!("[dts={n}] leaving {} running", dep.describe());
-        } else if let Err(e) = dep.down().await {
+        } else if let Err(e) = timed(n, "tear down", dep.down()).await {
             eprintln!("warning: tearing down {}: {e:#}", dep.describe());
         }
+        eprintln!(
+            "[dts={n}] run {}/{} took {:.2}s",
+            run + 1,
+            ctx.opts.runs,
+            started.elapsed().as_secs_f64()
+        );
         results.push(res?);
     }
     Ok(results)
@@ -143,19 +150,37 @@ async fn shutdown_signal() {
     }
 }
 
-async fn one_run<F>(ctx: &Context, dep: &Deployment, run: usize, test: &mut F) -> Result<RunMetrics>
+/// Awaits one step of a run and logs how long it took, whether it succeeded or not.
+async fn timed<T>(n: usize, step: &str, fut: impl Future<Output = Result<T>>) -> Result<T> {
+    let start = Instant::now();
+    let res = fut.await;
+    let outcome = if res.is_ok() { "" } else { " (failed)" };
+    eprintln!(
+        "[dts={n}] {step}: {:.2}s{outcome}",
+        start.elapsed().as_secs_f64()
+    );
+    res
+}
+
+async fn one_run<F>(
+    ctx: &Context,
+    dep: &Deployment,
+    n: usize,
+    run: usize,
+    test: &mut F,
+) -> Result<RunMetrics>
 where
     F: AsyncFnMut(&Deployment, &mut Fleet) -> Result<RunMetrics>,
 {
-    dep.setup().await?;
+    timed(n, "setup", dep.setup()).await?;
     let mut fleet = Fleet::start(&ctx.opts, &dep.endpoints(), run);
     let t0 = Instant::now();
     // `compose up -d` or `kubectl apply`.
-    dep.up().await?;
+    timed(n, "up", dep.up()).await?;
     let deployed = t0.elapsed();
 
     let mut metrics = vec![("deploy_s".to_string(), deployed.as_secs_f64())];
-    let converged = match converge(&ctx.opts, &mut fleet, t0).await {
+    let converged = match timed(n, "converge", converge(&ctx.opts, &mut fleet, t0)).await {
         Ok(m) => m,
         Err(e) => {
             // Before `down` removes the containers and their logs.
@@ -167,21 +192,27 @@ where
     };
     metrics.extend(converged);
     let timeout = Duration::from_secs(ctx.opts.converge_timeout);
-    metrics.extend(dep.control_plane(t0, timeout).await?);
+    metrics.extend(timed(n, "control plane", dep.control_plane(t0, timeout)).await?);
 
     // Let late probe echoes arrive before starting from a clean state.
     tokio::time::sleep(Duration::from_secs(1)).await;
     fleet.reset();
 
-    metrics.extend(test(dep, &mut fleet).await?);
+    metrics.extend(timed(n, "test", test(dep, &mut fleet)).await?);
     Ok(metrics)
 }
+
+/// How often `converge` reports which DTs it is still waiting for.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(5);
+/// At most this many DT indices are listed in a progress line.
+const PROGRESS_MAX_LISTED: usize = 20;
 
 enum ConvergeEvent {
     Timeout,
     Connected(usize),
     Delivered(usize, Instant),
     Probe,
+    Progress,
 }
 
 /// Waits until every DT has delivered at least one value on its WebSocket.
@@ -198,6 +229,11 @@ async fn converge(opts: &GlobalOpts, fleet: &mut Fleet, t0: Instant) -> Result<R
     let mut remaining = n;
     let mut probe = interval(Duration::from_millis(opts.probe_interval_ms));
     probe.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut progress = interval_at(
+        (Instant::now() + PROGRESS_INTERVAL).into(),
+        PROGRESS_INTERVAL,
+    );
+    progress.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     while remaining > 0 {
         let event = tokio::select! {
@@ -205,6 +241,7 @@ async fn converge(opts: &GlobalOpts, fleet: &mut Fleet, t0: Instant) -> Result<R
             Some(dt) = fleet.connected.recv() => ConvergeEvent::Connected(dt),
             Some(d) = fleet.deliveries.recv() => ConvergeEvent::Delivered(d.dt, d.received),
             _ = probe.tick() => ConvergeEvent::Probe,
+            _ = progress.tick() => ConvergeEvent::Progress,
         };
         match event {
             ConvergeEvent::Timeout => bail!(
@@ -232,6 +269,24 @@ async fn converge(opts: &GlobalOpts, fleet: &mut Fleet, t0: Instant) -> Result<R
                         fleet.send(dt).await?;
                     }
                 }
+            }
+            ConvergeEvent::Progress => {
+                let waiting: Vec<usize> = (0..n).filter(|&dt| converged[dt].is_none()).collect();
+                let mut listed = waiting
+                    .iter()
+                    .take(PROGRESS_MAX_LISTED)
+                    .map(|dt| dt.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                if waiting.len() > PROGRESS_MAX_LISTED {
+                    listed.push_str(", ...");
+                }
+                eprintln!(
+                    "[dts={n}] {:.0}s: {}/{n} converged, {} WS up, waiting on [{listed}]",
+                    t0.elapsed().as_secs_f64(),
+                    n - remaining,
+                    ws_ready.iter().flatten().count()
+                );
             }
         }
     }
