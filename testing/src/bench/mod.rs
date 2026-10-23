@@ -155,7 +155,17 @@ where
     let deployed = t0.elapsed();
 
     let mut metrics = vec![("deploy_s".to_string(), deployed.as_secs_f64())];
-    metrics.extend(converge(&ctx.opts, &mut fleet, t0).await?);
+    let converged = match converge(&ctx.opts, &mut fleet, t0).await {
+        Ok(m) => m,
+        Err(e) => {
+            // Before `down` removes the containers and their logs.
+            if let Deployment::Compose(c) = dep {
+                c.diagnose().await;
+            }
+            return Err(e);
+        }
+    };
+    metrics.extend(converged);
     let timeout = Duration::from_secs(ctx.opts.converge_timeout);
     metrics.extend(dep.control_plane(t0, timeout).await?);
 

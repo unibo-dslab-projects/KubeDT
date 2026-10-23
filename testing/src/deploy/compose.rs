@@ -130,6 +130,32 @@ impl Compose {
             .await
     }
 
+    /// Prints the state and recent logs of every service, to explain a failed
+    /// run before `down` removes them. Best effort: failures are only reported.
+    pub async fn diagnose(&self) {
+        self.dump("ps -a", &["ps", "-a"]).await;
+        self.dump("logs", &["logs", "--no-color", "--tail", "200"])
+            .await;
+    }
+
+    async fn dump(&self, what: &str, args: &[&str]) {
+        eprintln!("===== {} {what} =====", self.project);
+        match self
+            .engine
+            .compose(&self.project, &self.compose_file, args)
+            .kill_on_drop(true)
+            .output()
+            .await
+        {
+            Ok(out) => eprint!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            Err(e) => eprintln!("could not run compose {what}: {e}"),
+        }
+    }
+
     /// One memory sample of every container of the project.
     pub async fn memory(&self) -> Result<Vec<(String, f64)>> {
         let out = run_checked(&mut self.engine.compose(
