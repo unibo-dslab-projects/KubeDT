@@ -10,7 +10,7 @@ import (
 )
 
 const brokerServiceName = "vernemq"
-const brokerComposeImage = "erlio/vernemq:latest"
+const brokerComposeImage = "docker.io/vernemq/vernemq:latest"
 
 func main() {
 	provider := CreateStaticProvider()
