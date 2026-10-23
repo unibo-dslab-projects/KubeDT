@@ -24,6 +24,10 @@ use crate::manifests::input_topic;
 
 /// WebSocket endpoint of the Digital Twin streaming its events.
 const WS_PATH: &str = "/events";
+/// Longest a connection attempt to a DT's WebSocket may take before it is retried. On k8s
+/// a Service's ClusterIP is known before every node routes it, and the SYNs sent meanwhile
+/// are dropped: without a bound, the attempt hangs for the kernel's SYN retries (~2 min).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub struct Delivery {
     pub dt: usize,
@@ -169,9 +173,13 @@ async fn read_ws(
             host
         };
         let url = format!("ws://{host}:{port}{WS_PATH}");
-        let mut ws = match tokio_tungstenite::connect_async(url.as_str()).await {
-            Ok((ws, _)) => ws,
-            Err(_) => {
+        let attempt = tokio::time::timeout(
+            CONNECT_TIMEOUT,
+            tokio_tungstenite::connect_async(url.as_str()),
+        );
+        let mut ws = match attempt.await {
+            Ok(Ok((ws, _))) => ws,
+            Ok(Err(_)) | Err(_) => {
                 tokio::time::sleep(retry).await;
                 continue;
             }
