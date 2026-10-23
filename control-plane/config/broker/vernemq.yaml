@@ -17,6 +17,9 @@ spec:
       labels:
         app: vernemq
     spec:
+      # With a token mounted, the image's start script looks up the pod's StatefulSet (for its
+      # clustering) and exits on the 403 the default ServiceAccount gets. A single broker needs no API.
+      automountServiceAccountToken: false
       containers:
         - name: vernemq
           image: vernemq/vernemq:latest
