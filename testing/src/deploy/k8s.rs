@@ -19,11 +19,11 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::task::JoinHandle;
 
-use super::{BROKER_PORT, DT_PORT, Endpoints, ServiceAddresses};
+use super::{BROKER_PORT, DT_PORT, Endpoints, ServiceAddresses, monolith};
 use crate::engine::run_checked;
 use crate::report::RunMetrics;
 use crate::stats::describe;
-use crate::{GlobalOpts, manifests};
+use crate::{Architecture, GlobalOpts, manifests};
 
 const GROUP: &str = "dsddt.unibo-dslab-projects.github.io";
 /// One line per watch event: `<name> <status of the Available condition>`.
@@ -40,6 +40,7 @@ pub fn kubectl() -> Command {
 
 pub struct K8s {
     n: usize,
+    monolith: Option<MonolithEndpoints>,
     pub namespace: String,
     manifest: PathBuf,
     broker_manifest: PathBuf,
@@ -50,18 +51,40 @@ pub struct K8s {
     services: std::sync::Mutex<Option<ServiceWatch>>,
 }
 
+/// The ports the monolith serves its DTs on, when that is what is deployed.
+struct MonolithEndpoints {
+    ports: Vec<u16>,
+}
+
 impl K8s {
     pub fn prepare(opts: &GlobalOpts, n: usize) -> Result<Self> {
-        let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("k8s-dts-{n}")))?;
+        let monolith = if opts.architecture == Architecture::Monolith {
+            monolith::check_ports(opts, n)?;
+            Some(MonolithEndpoints {
+                ports: (0..n).map(|i| monolith::dt_port(opts, i)).collect(),
+            })
+        } else {
+            None
+        };
+        let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!(
+            "k8s-{}dts-{n}",
+            if monolith.is_some() { "monolith-" } else { "" }
+        )))?;
         std::fs::create_dir_all(&dir)?;
         let manifest = dir.join("resources.yaml");
-        manifests::write_multi(&manifest, n, &opts.external_broker_service, &opts.measure)?;
+        if monolith.is_some() {
+            let resources = monolith_manifest_json(opts, n);
+            std::fs::write(&manifest, serde_json::to_vec_pretty(&resources)?)?;
+        } else {
+            manifests::write_multi(&manifest, n, &opts.external_broker_service, &opts.measure)?;
+        }
         let broker_manifest = dir.join("broker.json");
         let broker =
             broker_manifest_json(&opts.external_broker_service, &opts.external_broker_image);
         std::fs::write(&broker_manifest, serde_json::to_vec_pretty(&broker)?)?;
         Ok(K8s {
             n,
+            monolith,
             namespace: format!("dsddt-bench-{n}"),
             manifest,
             broker_manifest,
@@ -83,9 +106,17 @@ impl K8s {
                 self.service_host(&self.external_broker_service),
                 BROKER_PORT,
             ),
-            dts: (0..self.n)
-                .map(|i| (manifests::dt_name(i), DT_PORT))
-                .collect(),
+            dts: match &self.monolith {
+                // One Service, one port per DT.
+                Some(m) => m
+                    .ports
+                    .iter()
+                    .map(|p| (monolith::NAME.to_string(), *p))
+                    .collect(),
+                None => (0..self.n)
+                    .map(|i| (manifests::dt_name(i), DT_PORT))
+                    .collect(),
+            },
             addresses: Some(
                 self.services
                     .lock()
@@ -123,7 +154,10 @@ impl K8s {
     }
 
     pub async fn up(&self) -> Result<()> {
-        *self.watch.lock().await = Some(AvailabilityWatch::start(&self.namespace)?);
+        // The monolith has no resources with a status to watch.
+        if self.monolith.is_none() {
+            *self.watch.lock().await = Some(AvailabilityWatch::start(&self.namespace)?);
+        }
         run_checked(
             kubectl()
                 .args(["apply", "-n", &self.namespace, "-f"])
@@ -153,13 +187,19 @@ impl K8s {
     /// The metrics API refreshes every ~15s, so consecutive samples may repeat.
     pub async fn memory(&self) -> Result<Vec<(String, f64)>> {
         let mut samples = pod_memory(&self.namespace, "").await?;
-        samples.extend(pod_memory(&self.operator_namespace, "operator:").await?);
+        // The monolith has no operator.
+        if self.monolith.is_none() {
+            samples.extend(pod_memory(&self.operator_namespace, "operator:").await?);
+        }
         Ok(samples)
     }
 
     /// Waits until every Source and DigitalTwin reports `Available=True` and
     /// returns how long each kind took since `t0`.
     pub async fn control_plane(&self, t0: Instant, timeout: Duration) -> Result<RunMetrics> {
+        if self.monolith.is_some() {
+            return Ok(Vec::new());
+        }
         let mut guard = self.watch.lock().await;
         let watch = guard.as_mut().context("control plane watch not started")?;
         let deadline = tokio::time::Instant::from(t0 + timeout);
@@ -362,6 +402,52 @@ fn broker_manifest_json(name: &str, image: &str) -> serde_json::Value {
     })
 }
 
+/// Deployment and Service of the monolith; the Service exposes the port of every DT.
+fn monolith_manifest_json(opts: &GlobalOpts, n: usize) -> serde_json::Value {
+    let name = monolith::NAME;
+    let labels = serde_json::json!({ "app": name });
+    let env: Vec<_> = monolith::environment(opts, n, &opts.external_broker_service)
+        .into_iter()
+        .map(|(k, v)| serde_json::json!({ "name": k, "value": v }))
+        .collect();
+    let ports: Vec<_> = (0..n)
+        .map(|i| monolith::dt_port(opts, i))
+        .map(|p| serde_json::json!({ "name": format!("p{p}"), "port": p, "targetPort": p }))
+        .collect();
+    serde_json::json!({
+        "apiVersion": "v1",
+        "kind": "List",
+        "items": [
+            {
+                "apiVersion": "apps/v1",
+                "kind": "Deployment",
+                "metadata": { "name": name, "labels": labels },
+                "spec": {
+                    "replicas": 1,
+                    "selector": { "matchLabels": labels },
+                    "template": {
+                        "metadata": { "labels": labels },
+                        "spec": {
+                            "containers": [{
+                                "name": name,
+                                "image": opts.monolith_image,
+                                "imagePullPolicy": "IfNotPresent",
+                                "env": env,
+                            }]
+                        }
+                    }
+                }
+            },
+            {
+                "apiVersion": "v1",
+                "kind": "Service",
+                "metadata": { "name": name, "labels": labels },
+                "spec": { "selector": labels, "ports": ports }
+            }
+        ]
+    })
+}
+
 async fn pod_memory(namespace: &str, prefix: &str) -> Result<Vec<(String, f64)>> {
     let path = format!("/apis/metrics.k8s.io/v1beta1/namespaces/{namespace}/pods");
     let out = run_checked(kubectl().args(["get", "--raw", &path])).await?;
@@ -414,7 +500,30 @@ fn parse_quantity(s: &str) -> Result<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_quantity;
+    use super::*;
+    use clap::Parser;
+
+    #[derive(Parser)]
+    struct T {
+        #[command(flatten)]
+        g: GlobalOpts,
+    }
+
+    #[test]
+    fn monolith_service_exposes_every_dt() {
+        let opts = T::parse_from(["t", "--architecture", "monolith"]).g;
+        let m = monolith_manifest_json(&opts, 2);
+        let ports = &m["items"][1]["spec"]["ports"];
+        assert_eq!(ports.as_array().unwrap().len(), 2);
+        assert_eq!(ports[1]["port"], 20001);
+        let env = &m["items"][0]["spec"]["template"]["spec"]["containers"][0]["env"];
+        assert!(
+            env.as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["name"] == "MONOLITH_DTS" && e["value"] == "2")
+        );
+    }
 
     #[test]
     fn quantities() {

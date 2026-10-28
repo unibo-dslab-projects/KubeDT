@@ -44,6 +44,20 @@ pub struct GlobalOpts {
     #[arg(long, value_enum, default_value_t = Engine::Podman, global = true)]
     pub engine: Engine,
 
+    /// What is deployed: DSDDT (Sources, evaluators and Digital Twins as separate
+    /// containers) or the single-process `baseline/monolith` with the same topology.
+    /// The workload and the metrics are the same, so the results are comparable.
+    #[arg(long, value_enum, default_value_t = Architecture::Dsddt, global = true)]
+    pub architecture: Architecture,
+
+    /// [monolith] Image of the monolith baseline.
+    #[arg(
+        long,
+        default_value = "ghcr.io/unibo-dslab-projects/dsddt/kubedt-monolith:latest",
+        global = true
+    )]
+    pub monolith_image: String,
+
     /// Number of repetitions of every configuration.
     #[arg(long, default_value_t = 5, global = true)]
     pub runs: usize,
@@ -157,6 +171,12 @@ pub struct GlobalOpts {
 pub enum Provider {
     Compose,
     K8s,
+}
+
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Architecture {
+    Dsddt,
+    Monolith,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]

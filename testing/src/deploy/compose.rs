@@ -14,10 +14,10 @@ use anyhow::{Context, Result, bail};
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet};
 use serde_yaml::Value;
 
-use super::Endpoints;
+use super::{Endpoints, monolith};
 use crate::bench::Context as BenchContext;
 use crate::engine::run_checked;
-use crate::{Engine, GlobalOpts, dtc, manifests};
+use crate::{Architecture, Engine, GlobalOpts, dtc, manifests};
 
 pub struct Compose {
     pub project: String,
@@ -37,6 +37,9 @@ impl Compose {
     /// broker's and one per Digital Twin.
     pub async fn prepare(ctx: &BenchContext, n: usize) -> Result<Self> {
         let opts = &ctx.opts;
+        if opts.architecture == Architecture::Monolith {
+            return Self::prepare_monolith(opts, n).await;
+        }
         let dtc_bin = ctx
             .dtc
             .as_ref()
@@ -71,6 +74,40 @@ impl Compose {
             project: format!("dsddt-bench-{n}"),
             compose_file,
             dt_ports,
+            external_broker_service: opts.external_broker_service.clone(),
+            external_broker_host_port: opts.external_broker_host_port,
+            engine: opts.engine,
+            up,
+        })
+    }
+
+    /// The monolith and the broker the Sources read from, in a compose file of their own: the
+    /// monolith publishes every DT's port on the host, like the DT containers do.
+    async fn prepare_monolith(opts: &GlobalOpts, n: usize) -> Result<Self> {
+        monolith::check_ports(opts, n)?;
+        let last = monolith::dt_port(opts, n - 1);
+        if (opts.host_port_base..=last).contains(&opts.external_broker_host_port) {
+            bail!(
+                "--external-broker-host-port {} overlaps the DT ports {}..={last}",
+                opts.external_broker_host_port,
+                opts.host_port_base
+            );
+        }
+        let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("monolith-{n}")))?;
+        std::fs::create_dir_all(&dir)?;
+        let mut compose = monolith_compose(opts, n)?;
+        add_broker(&mut compose, opts)?;
+        let compose_file = dir.join("compose.yaml");
+        std::fs::write(&compose_file, serde_yaml::to_string(&compose)?)?;
+
+        let mut up = vec!["up", "-d", "--no-build"];
+        if opts.engine.compose_supports_pull().await {
+            up.extend(["--pull", "never"]);
+        }
+        Ok(Compose {
+            project: format!("dsddt-bench-monolith-{n}"),
+            compose_file,
+            dt_ports: (0..n).map(|i| monolith::dt_port(opts, i)).collect(),
             external_broker_service: opts.external_broker_service.clone(),
             external_broker_host_port: opts.external_broker_host_port,
             engine: opts.engine,
@@ -187,6 +224,27 @@ impl Compose {
         run_checked(&mut self.engine.compose(&self.project, &self.compose_file, args)).await?;
         Ok(())
     }
+}
+
+/// The monolith as a compose service, with the host ports of every DT mapped to the same
+/// container ports (`--host-port-base` is also its `MONOLITH_PORT_BASE`).
+fn monolith_compose(opts: &GlobalOpts, n: usize) -> Result<Value> {
+    let first = monolith::dt_port(opts, 0);
+    let last = monolith::dt_port(opts, n - 1);
+    let environment: Vec<String> = monolith::environment(opts, n, &opts.external_broker_service)
+        .into_iter()
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    let svc = serde_yaml::to_value(serde_json::json!({
+        "image": opts.monolith_image,
+        "environment": environment,
+        "ports": [format!("127.0.0.1:{first}-{last}:{first}-{last}")],
+    }))?;
+    let mut services = serde_yaml::Mapping::new();
+    services.insert(monolith::NAME.into(), svc);
+    let mut root = serde_yaml::Mapping::new();
+    root.insert("services".into(), Value::Mapping(services));
+    Ok(Value::Mapping(root))
 }
 
 /// Index of the Digital Twin a compose service belongs to, if it is the
@@ -410,6 +468,27 @@ services:
             broker["command"][2].as_str(),
             Some("/mosquitto-no-auth.conf")
         );
+    }
+
+    #[test]
+    fn monolith_publishes_every_dt_port() {
+        let opts = T::parse_from(["t", "--architecture", "monolith"]).g;
+        let mut doc = monolith_compose(&opts, 3).unwrap();
+        add_broker(&mut doc, &opts).unwrap();
+        let svc = &doc["services"]["monolith"];
+        assert_eq!(
+            svc["ports"][0].as_str(),
+            Some("127.0.0.1:20000-20002:20000-20002")
+        );
+        let has = |e: &str| {
+            svc["environment"]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .any(|v| v.as_str() == Some(e))
+        };
+        assert!(has("MONOLITH_DTS=3") && has("MONOLITH_BROKER=external-broker"));
+        assert!(doc["services"]["external-broker"].is_mapping());
     }
 
     #[test]

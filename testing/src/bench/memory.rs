@@ -15,7 +15,8 @@ use crate::stats::mean;
 const MB: f64 = 1024.0 * 1024.0;
 /// `external_broker` is the benchmark's own mosquitto (test infrastructure); `broker`
 /// is the broker DSDDT uses internally, part of the system under test.
-const ROLES: [&str; 6] = [
+const ROLES: [&str; 7] = [
+    "monolith",
     "digitaltwin",
     "source",
     "broker",
@@ -112,7 +113,9 @@ fn role(container: &str, external_broker_service: &str, broker_service: &str) ->
                     .any(|before| name.contains(&format!("{before}{service}{after}")))
         })
     };
-    if is(broker_service) {
+    if is("monolith") {
+        "monolith"
+    } else if is(broker_service) {
         "broker"
     } else if container.starts_with("operator:") {
         "operator"
@@ -183,6 +186,8 @@ mod tests {
         assert_eq!(role("dsddt-bench-10_external-broker_1"), "external_broker");
         assert_eq!(role("dsddt-bench-10_vernemq_1"), "broker");
         assert_eq!(role("dsddt-bench-10_something-else_1"), "other");
+        assert_eq!(role("dsddt-bench-10_monolith_1"), "monolith");
+        assert_eq!(role("monolith-5d8b-xyz/monolith"), "monolith");
     }
 
     #[test]

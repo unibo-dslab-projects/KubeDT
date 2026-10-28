@@ -16,7 +16,7 @@ use crate::deploy::Deployment;
 use crate::fleet::Fleet;
 use crate::report::RunMetrics;
 use crate::stats::describe;
-use crate::{GlobalOpts, Provider, dtc};
+use crate::{Architecture, GlobalOpts, Provider, dtc};
 
 pub struct Context {
     pub opts: GlobalOpts,
@@ -33,9 +33,10 @@ impl Context {
             bail!("--runs must be at least 1");
         }
         std::fs::create_dir_all(&opts.work_dir)?;
-        let dtc = match opts.provider {
-            Provider::Compose => Some(dtc::ensure(&opts).await?),
-            Provider::K8s => None,
+        // The monolith is not rendered by dtc.
+        let dtc = match (opts.provider, opts.architecture) {
+            (Provider::Compose, Architecture::Dsddt) => Some(dtc::ensure(&opts).await?),
+            _ => None,
         };
         Ok(Context {
             opts,

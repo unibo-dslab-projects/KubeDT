@@ -2,6 +2,7 @@
 
 mod compose;
 pub mod k8s;
+pub mod monolith;
 
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
