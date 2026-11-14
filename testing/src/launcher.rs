@@ -147,6 +147,17 @@ fn agent_manifest(opts: &GlobalOpts, job: &str, args: &[String]) -> serde_json::
                         "apiGroups": ["metrics.k8s.io"],
                         "resources": ["pods"],
                         "verbs": ["get", "list"]
+                    },
+                    // CPU time from every node's kubelet Summary API, through the API server.
+                    {
+                        "apiGroups": [""],
+                        "resources": ["nodes"],
+                        "verbs": ["get", "list"]
+                    },
+                    {
+                        "apiGroups": [""],
+                        "resources": ["nodes/proxy"],
+                        "verbs": ["get"]
                     }
                 ]
             },

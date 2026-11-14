@@ -21,6 +21,17 @@ pub const BROKER_PORT: u16 = 1883;
 /// operator (`digitalTwinPort`), so it is not configurable here.
 pub const DT_PORT: u16 = 1234;
 
+/// A container's cumulative CPU time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CpuReading {
+    /// CPU seconds since the container started.
+    pub seconds: f64,
+    /// When the counter was last updated (Unix seconds), if the source says: the
+    /// kubelet refreshes its stats every ~10-15s, so a reading can be older than the
+    /// request. `None` means read live (cgroup files on compose).
+    pub at: Option<f64>,
+}
+
 /// Service name -> ClusterIP, filled in as the Services appear.
 pub type ServiceAddresses = tokio::sync::watch::Receiver<HashMap<String, String>>;
 
@@ -107,6 +118,14 @@ impl Deployment {
         match self {
             Deployment::Compose(c) => c.memory().await,
             Deployment::K8s(k) => k.memory().await,
+        }
+    }
+
+    /// Cumulative CPU time of every container, named as in [`Self::memory`].
+    pub async fn cpu(&self) -> Result<Vec<(String, CpuReading)>> {
+        match self {
+            Deployment::Compose(c) => c.cpu().await,
+            Deployment::K8s(k) => k.cpu().await,
         }
     }
 

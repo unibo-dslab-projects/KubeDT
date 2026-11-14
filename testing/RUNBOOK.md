@@ -163,7 +163,35 @@ re-evaluated as each input arrives; without fan-in, such values count as
 `unexpected`). `--architecture monolith` builds the same topology
 (`MONOLITH_PROFILE`).
 
-## 7. If something goes wrong
+## 7. CPU usage
+
+Every run reads each container's cumulative CPU time at three points: just before
+`up`, right before the test, and right after it.
+
+- **compose**: `usage_usec` in the container's cgroup v2 `cpu.stat`, found from
+  the host through the container's PID (the images have no shell). Needs a cgroup
+  v2 host.
+- **k8s**: `usageCoreNanoSeconds` from every node's kubelet Summary API
+  (`/api/v1/nodes/<node>/proxy/stats/summary`), for the benchmark namespace and the
+  operator's (`operator:` roles). The harness's ClusterRole gets `nodes` get/list
+  and `nodes/proxy` get, so whoever launches it needs those rights too. The kubelet
+  refreshes these counters every ~10-15s, each container at its own time: in the
+  test window every container's delta is taken over its own refresh timestamps,
+  turned into a rate and scaled to the window. The startup window uses the raw
+  counters, so it can miss up to one refresh period of usage.
+
+The deltas are reported by role:
+
+- `cpu_startup_*_s`: from `up` until every DT converged, the cost of starting.
+- `cpu_test_*_s`: during the test (left out when the test does nothing after
+  convergence, as `convergence`), with `cpu_test_sut_cores` the average number of
+  cores used.
+
+`sut` is the system under test: every role but `external_broker` (on k8s
+`operator` and `broker` include the whole operator namespace, as for memory). A
+failed reading only skips the CPU metrics of that run, with a warning.
+
+## 8. If something goes wrong
 
 - **Ctrl-C once**: the harness finishes the current step, tears down, stops.
   Twice: exits immediately (the Job deletes its namespace on SIGTERM).

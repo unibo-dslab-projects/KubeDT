@@ -19,7 +19,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::task::JoinHandle;
 
-use super::{BROKER_PORT, DT_PORT, Endpoints, ServiceAddresses, monolith};
+use super::{BROKER_PORT, CpuReading, DT_PORT, Endpoints, ServiceAddresses, monolith};
 use crate::engine::run_checked;
 use crate::profile::Profile;
 use crate::report::RunMetrics;
@@ -207,6 +207,41 @@ impl K8s {
             samples.extend(pod_memory(&self.operator_namespace, "operator:").await?);
         }
         Ok(samples)
+    }
+
+    /// Cumulative CPU time of every container in the namespace and of the operator's
+    /// (prefixed with `operator:`, as in [`Self::memory`]), from every node's kubelet
+    /// Summary API (`usageCoreNanoSeconds`, with the time the kubelet last refreshed it).
+    pub async fn cpu(&self) -> Result<Vec<(String, CpuReading)>> {
+        let out = run_checked(kubectl().args([
+            "get",
+            "nodes",
+            "-o",
+            "jsonpath={.items[*].metadata.name}",
+        ]))
+        .await?;
+        let nodes: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .map(str::to_string)
+            .collect();
+        let summaries = futures_util::future::join_all(nodes.iter().map(|node| async move {
+            let path = format!("/api/v1/nodes/{node}/proxy/stats/summary");
+            let out = run_checked(kubectl().args(["get", "--raw", &path]))
+                .await
+                .with_context(|| format!("Summary API of node {node}"))?;
+            Ok::<_, anyhow::Error>(serde_json::from_slice::<serde_json::Value>(&out.stdout)?)
+        }))
+        .await;
+        let mut namespaces = vec![(self.namespace.as_str(), "")];
+        // The monolith has no operator.
+        if self.monolith.is_none() {
+            namespaces.push((self.operator_namespace.as_str(), "operator:"));
+        }
+        let mut readings = Vec::new();
+        for summary in summaries {
+            readings.extend(summary_cpu(&summary?, &namespaces)?);
+        }
+        Ok(readings)
     }
 
     /// Waits until every Source and DigitalTwin reports `Available=True` and
@@ -482,6 +517,80 @@ async fn pod_memory(namespace: &str, prefix: &str) -> Result<Vec<(String, f64)>>
     Ok(samples)
 }
 
+/// The CPU readings of a kubelet Summary for the containers of `namespaces`, given as
+/// `(namespace, name prefix)`, named `<prefix><pod>/<container>`.
+fn summary_cpu(
+    summary: &serde_json::Value,
+    namespaces: &[(&str, &str)],
+) -> Result<Vec<(String, CpuReading)>> {
+    let mut readings = Vec::new();
+    for pod in summary["pods"].as_array().into_iter().flatten() {
+        let pod_ref = &pod["podRef"];
+        let Some((_, prefix)) = namespaces
+            .iter()
+            .find(|(ns, _)| pod_ref["namespace"].as_str() == Some(ns))
+        else {
+            continue;
+        };
+        let pod_name = pod_ref["name"].as_str().unwrap_or("?");
+        for c in pod["containers"].as_array().into_iter().flatten() {
+            // A container that just started may have no CPU stats yet.
+            let Some(ns) = c["cpu"]["usageCoreNanoSeconds"].as_f64() else {
+                continue;
+            };
+            let at = match c["cpu"]["time"].as_str() {
+                Some(t) => Some(parse_rfc3339(t).with_context(|| format!("parsing time {t:?}"))?),
+                None => None,
+            };
+            let container = c["name"].as_str().unwrap_or("?");
+            readings.push((
+                format!("{prefix}{pod_name}/{container}"),
+                CpuReading {
+                    seconds: ns / 1e9,
+                    at,
+                },
+            ));
+        }
+    }
+    Ok(readings)
+}
+
+/// Unix seconds of an RFC 3339 timestamp (`2026-11-14T11:15:33.123456Z`, or with a
+/// `+hh:mm`/`-hh:mm` offset), as the kubelet prints them.
+fn parse_rfc3339(s: &str) -> Result<f64> {
+    let (date, time) = s.split_once(['T', 't']).context("no 'T'")?;
+    let mut d = date.splitn(3, '-').map(str::parse::<i64>);
+    let (Some(Ok(year)), Some(Ok(month)), Some(Ok(day))) = (d.next(), d.next(), d.next()) else {
+        bail!("invalid date {date:?}");
+    };
+    let (clock, offset) = if let Some(c) = time.strip_suffix(['Z', 'z']) {
+        (c, 0)
+    } else {
+        let at = time.rfind(['+', '-']).context("no time zone")?;
+        let (c, tz) = time.split_at(at);
+        let sign = if tz.starts_with('-') { -1 } else { 1 };
+        let (h, m) = tz[1..].split_once(':').context("invalid offset")?;
+        (
+            c,
+            sign * (h.parse::<i64>()? * 3600 + m.parse::<i64>()? * 60),
+        )
+    };
+    let mut t = clock.splitn(3, ':');
+    let (Some(h), Some(m), Some(sec)) = (t.next(), t.next(), t.next()) else {
+        bail!("invalid time {clock:?}");
+    };
+    // Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's algorithm).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    let whole = days * 86400 + h.parse::<i64>()? * 3600 + m.parse::<i64>()? * 60 - offset;
+    Ok(whole as f64 + sec.parse::<f64>()?)
+}
+
 /// Parses a Kubernetes resource quantity (`123456Ki`, `12M`, `1e3`, ...).
 fn parse_quantity(s: &str) -> Result<f64> {
     let split = s
@@ -537,6 +646,70 @@ mod tests {
                 .unwrap()
                 .iter()
                 .any(|e| e["name"] == "MONOLITH_DTS" && e["value"] == "2")
+        );
+    }
+
+    #[test]
+    fn timestamps() {
+        assert_eq!(parse_rfc3339("1970-01-01T00:00:00Z").unwrap(), 0.0);
+        assert_eq!(parse_rfc3339("2026-11-14T11:15:33Z").unwrap(), 1794654933.0);
+        assert_eq!(
+            parse_rfc3339("2026-11-14T11:15:33.25Z").unwrap(),
+            1794654933.25
+        );
+        assert_eq!(
+            parse_rfc3339("2026-11-14T12:15:33+01:00").unwrap(),
+            1794654933.0
+        );
+        assert_eq!(parse_rfc3339("2024-02-29T00:00:00Z").unwrap(), 1709164800.0);
+        assert!(parse_rfc3339("yesterday").is_err());
+    }
+
+    #[test]
+    fn summary_readings() {
+        let summary = serde_json::json!({
+            "node": { "nodeName": "n1" },
+            "pods": [
+                {
+                    "podRef": { "name": "bdt-0-abc", "namespace": "dsddt-bench-1" },
+                    "containers": [
+                        { "name": "digitaltwin", "cpu": { "time": "1970-01-01T00:00:10Z", "usageCoreNanoSeconds": 1500000000u64 } },
+                        { "name": "starting", "cpu": { "time": "1970-01-01T00:00:10Z" } }
+                    ]
+                },
+                {
+                    "podRef": { "name": "k8s-vernemq-xyz", "namespace": "k8s-system" },
+                    "containers": [{ "name": "vernemq", "cpu": { "usageCoreNanoSeconds": 2000000000u64 } }]
+                },
+                {
+                    "podRef": { "name": "coredns-1", "namespace": "kube-system" },
+                    "containers": [{ "name": "coredns", "cpu": { "usageCoreNanoSeconds": 1u64 } }]
+                }
+            ]
+        });
+        let r = summary_cpu(
+            &summary,
+            &[("dsddt-bench-1", ""), ("k8s-system", "operator:")],
+        )
+        .unwrap();
+        assert_eq!(
+            r,
+            vec![
+                (
+                    "bdt-0-abc/digitaltwin".to_string(),
+                    CpuReading {
+                        seconds: 1.5,
+                        at: Some(10.0)
+                    }
+                ),
+                (
+                    "operator:k8s-vernemq-xyz/vernemq".to_string(),
+                    CpuReading {
+                        seconds: 2.0,
+                        at: None
+                    }
+                ),
+            ]
         );
     }
 

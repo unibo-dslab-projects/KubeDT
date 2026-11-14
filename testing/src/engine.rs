@@ -80,6 +80,68 @@ impl Engine {
         }
         Ok(samples)
     }
+
+    /// Cumulative CPU time of the given running containers since they started:
+    /// `(container name, seconds)`, from `usage_usec` in their cgroup v2 `cpu.stat`.
+    ///
+    /// The images are distroless (no shell to `exec`), so the file is read from the
+    /// host: the container's main process gives its cgroup (`/proc/<pid>/cgroup`),
+    /// whatever the cgroup driver, for rootful and rootless engines alike. A
+    /// container that is not running or cannot be read is left out with a warning.
+    pub async fn cpu_usage(self, ids: &[String]) -> Result<Vec<(String, f64)>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let out = run_checked(
+            Command::new(self.bin())
+                .args(["inspect", "--format", "{{.Name}}\t{{.State.Pid}}"])
+                .args(ids),
+        )
+        .await?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let mut samples = Vec::new();
+        for line in stdout.lines().filter(|l| !l.trim().is_empty()) {
+            let Some((name, pid)) = line.split_once('\t') else {
+                bail!("unexpected inspect line: {line:?}");
+            };
+            // Docker prefixes names with `/`, podman does not.
+            let name = name.trim().trim_start_matches('/');
+            let pid: u32 = pid
+                .trim()
+                .parse()
+                .with_context(|| format!("pid of {name}"))?;
+            if pid == 0 {
+                eprintln!("warning: no CPU reading for {name}: not running");
+                continue;
+            }
+            match read_cpu_usage(pid) {
+                Ok(seconds) => samples.push((name.to_string(), seconds)),
+                Err(e) => eprintln!("warning: no CPU reading for {name}: {e:#}"),
+            }
+        }
+        Ok(samples)
+    }
+}
+
+/// `usage_usec` of the cgroup of process `pid`, in seconds.
+fn read_cpu_usage(pid: u32) -> Result<f64> {
+    let cgroups = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))?;
+    let path = cgroup_v2_path(&cgroups).context("not in a cgroup v2 hierarchy")?;
+    let file = format!("/sys/fs/cgroup{path}/cpu.stat");
+    let stat = std::fs::read_to_string(&file).with_context(|| format!("reading {file}"))?;
+    let usec = usage_usec(&stat).with_context(|| format!("no usage_usec in {file}"))?;
+    Ok(usec as f64 / 1e6)
+}
+
+/// The unified hierarchy's entry of `/proc/<pid>/cgroup` (`0::<path>`).
+fn cgroup_v2_path(cgroups: &str) -> Option<&str> {
+    cgroups.lines().find_map(|l| l.strip_prefix("0::"))
+}
+
+fn usage_usec(stat: &str) -> Option<u64> {
+    stat.lines()
+        .find_map(|l| l.strip_prefix("usage_usec "))
+        .and_then(|v| v.trim().parse().ok())
 }
 
 /// Runs a command to completion, failing with its stderr if it exits non-zero.
@@ -125,7 +187,27 @@ fn parse_size(s: &str) -> Result<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_size;
+    use super::{cgroup_v2_path, parse_size, usage_usec};
+
+    #[test]
+    fn cpu_stat() {
+        assert_eq!(
+            cgroup_v2_path("12:cpuset:/x\n0::/system.slice/docker-abc.scope\n"),
+            Some("/system.slice/docker-abc.scope")
+        );
+        assert_eq!(cgroup_v2_path("12:cpuset:/x\n"), None);
+        let stat = "usage_usec 1234567\nuser_usec 1000000\nsystem_usec 234567\n";
+        assert_eq!(usage_usec(stat), Some(1234567));
+        assert_eq!(usage_usec("user_usec 1\n"), None);
+    }
+
+    #[test]
+    fn own_cgroup_is_readable() {
+        // The harness's own process, on a cgroup v2 host.
+        if std::path::Path::new("/sys/fs/cgroup/cgroup.controllers").exists() {
+            assert!(super::read_cpu_usage(std::process::id()).unwrap() >= 0.0);
+        }
+    }
 
     #[test]
     fn sizes() {

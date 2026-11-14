@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet};
 use serde_yaml::Value;
 
-use super::{Endpoints, monolith};
+use super::{CpuReading, Endpoints, monolith};
 use crate::bench::Context as BenchContext;
 use crate::engine::run_checked;
 use crate::profile::Profile;
@@ -205,19 +205,31 @@ impl Compose {
 
     /// One memory sample of every container of the project.
     pub async fn memory(&self) -> Result<Vec<(String, f64)>> {
+        self.engine.memory(&self.container_ids().await?).await
+    }
+
+    /// Cumulative CPU time of every running container of the project, read live.
+    pub async fn cpu(&self) -> Result<Vec<(String, CpuReading)>> {
+        let usage = self.engine.cpu_usage(&self.container_ids().await?).await?;
+        Ok(usage
+            .into_iter()
+            .map(|(name, seconds)| (name, CpuReading { seconds, at: None }))
+            .collect())
+    }
+
+    async fn container_ids(&self) -> Result<Vec<String>> {
         let out = run_checked(&mut self.engine.compose(
             &self.project,
             &self.compose_file,
             &["ps", "-q"],
         ))
         .await?;
-        let ids: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        Ok(String::from_utf8_lossy(&out.stdout)
             .lines()
             .map(str::trim)
             .filter(|l| !l.is_empty())
             .map(str::to_string)
-            .collect();
-        self.engine.memory(&ids).await
+            .collect())
     }
 
     /// Fails early if a host port we are about to publish is already taken,

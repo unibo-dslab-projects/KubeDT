@@ -15,7 +15,7 @@ use crate::stats::mean;
 const MB: f64 = 1024.0 * 1024.0;
 /// `external_broker` is the benchmark's own mosquitto (test infrastructure); `broker`
 /// is the broker DSDDT uses internally, part of the system under test.
-const ROLES: [&str; 8] = [
+pub const ROLES: [&str; 8] = [
     "monolith",
     "digitaltwin",
     "evaluator",
@@ -104,7 +104,7 @@ async fn sample(dep: &Deployment, every: Duration, duration: Duration) -> (Vec<S
 /// after the resource, and the operator's pods prefixed with `operator:`.
 /// DSDDT's internal broker is its own role on both providers: on k8s it runs in
 /// the operator's namespace, so it is matched before the `operator:` prefix.
-fn role(container: &str, external_broker_service: &str, broker_service: &str) -> &'static str {
+pub fn role(container: &str, external_broker_service: &str, broker_service: &str) -> &'static str {
     let name = container.strip_prefix("operator:").unwrap_or(container);
     // `service` as a whole component of the name, separated by `-` or `_`.
     let is = |service: &str| {
