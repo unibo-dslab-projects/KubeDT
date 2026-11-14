@@ -15,9 +15,10 @@ use crate::stats::mean;
 const MB: f64 = 1024.0 * 1024.0;
 /// `external_broker` is the benchmark's own mosquitto (test infrastructure); `broker`
 /// is the broker DSDDT uses internally, part of the system under test.
-const ROLES: [&str; 7] = [
+const ROLES: [&str; 8] = [
     "monolith",
     "digitaltwin",
+    "evaluator",
     "source",
     "broker",
     "external_broker",
@@ -46,11 +47,12 @@ pub async fn run(ctx: &Context, args: &MemoryArgs) -> Result<Report> {
             );
             metrics.push(("samples_failed".to_string(), failed as f64));
             // Keep only the traffic counters of the load, not its latencies.
-            metrics.extend(
-                load?
-                    .into_iter()
-                    .filter(|(k, _)| matches!(k.as_str(), "sent" | "received" | "lost")),
-            );
+            metrics.extend(load?.into_iter().filter(|(k, _)| {
+                matches!(
+                    k.as_str(),
+                    "sent" | "received" | "lost" | "intermediate" | "other_events"
+                )
+            }));
             Ok(metrics)
         })
         .await?;
@@ -119,6 +121,9 @@ fn role(container: &str, external_broker_service: &str, broker_service: &str) ->
         "broker"
     } else if container.starts_with("operator:") {
         "operator"
+    } else if is("evaluator") {
+        // An expression property's workload: `<twin>-<property>-<hash>-evaluator`.
+        "evaluator"
     } else if is("bdt") {
         "digitaltwin"
     } else if is("bsrc") {
@@ -187,6 +192,11 @@ mod tests {
         assert_eq!(role("dsddt-bench-10_vernemq_1"), "broker");
         assert_eq!(role("dsddt-bench-10_something-else_1"), "other");
         assert_eq!(role("dsddt-bench-10_monolith_1"), "monolith");
+        assert_eq!(
+            role("dsddt-bench-10_bdt-3-value-1a2b3c-evaluator_1"),
+            "evaluator"
+        );
+        assert_eq!(role("dsddt-bench-10_bdt-3-l0-digitaltwin_1"), "digitaltwin");
         assert_eq!(role("monolith-5d8b-xyz/monolith"), "monolith");
     }
 
@@ -207,6 +217,22 @@ mod tests {
         assert_eq!(
             role("bdt-3-7f9c-abcde/digitaltwin", "broker", "vernemq"),
             "digitaltwin"
+        );
+        assert_eq!(
+            role(
+                "dsddt-bench-10-bdt-3-step1-1a2b3c-evaluator-1",
+                "broker",
+                "vernemq"
+            ),
+            "evaluator"
+        );
+        assert_eq!(
+            role(
+                "bdt-3-value-1a2b3c-evaluator-7f9c-abcde/evaluator",
+                "broker",
+                "vernemq"
+            ),
+            "evaluator"
         );
         assert_eq!(
             role("bsrc-3-deployment-7f9c-abcde/source", "broker", "vernemq"),

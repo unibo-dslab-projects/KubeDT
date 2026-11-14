@@ -5,6 +5,7 @@
 use anyhow::{Result, bail};
 
 use crate::GlobalOpts;
+use crate::profile::Profile;
 
 /// Service (compose) and Deployment/Service (k8s) name; also the memory role.
 pub const NAME: &str = "monolith";
@@ -26,12 +27,18 @@ pub fn check_ports(opts: &GlobalOpts, n: usize) -> Result<()> {
     Ok(())
 }
 
-/// The monolith's configuration (`broker` is `host[:port]`): `n` (Source, twin) pairs, as the harness deploys them for DSDDT.
-pub fn environment(opts: &GlobalOpts, n: usize, broker: &str) -> Vec<(&'static str, String)> {
+/// The monolith's configuration (`broker` is `host[:port]`): `n` groups shaped by `profile`, as
+/// the harness deploys them for DSDDT (`testing/src/manifests.rs`).
+pub fn environment(
+    opts: &GlobalOpts,
+    n: usize,
+    broker: &str,
+    profile: &Profile,
+) -> Vec<(&'static str, String)> {
     vec![
         ("MONOLITH_DTS", n.to_string()),
         ("MONOLITH_BROKER", broker.to_string()),
-        ("MONOLITH_TEMPLATE", "slot".to_string()),
+        ("MONOLITH_PROFILE", profile.to_string()),
         ("MONOLITH_PORT_BASE", opts.host_port_base.to_string()),
     ]
 }

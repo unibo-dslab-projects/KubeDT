@@ -36,9 +36,9 @@ pub async fn throughput(ctx: &Context, args: &ThroughputArgs) -> Result<Report> 
         let mut metrics = vec![
             ("received".to_string(), received as f64),
             ("lost".to_string(), lost as f64),
-            ("unexpected".to_string(), fleet.unexpected() as f64),
-            ("throughput_msg_s".to_string(), received as f64 / elapsed),
         ];
+        metrics.extend(fleet.counters());
+        metrics.push(("throughput_msg_s".to_string(), received as f64 / elapsed));
         describe("latency_ms", &mut latencies_ms, &mut metrics);
         Ok(metrics)
     })

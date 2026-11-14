@@ -21,6 +21,7 @@ use tokio::task::JoinHandle;
 
 use super::{BROKER_PORT, DT_PORT, Endpoints, ServiceAddresses, monolith};
 use crate::engine::run_checked;
+use crate::profile::Profile;
 use crate::report::RunMetrics;
 use crate::stats::describe;
 use crate::{Architecture, GlobalOpts, manifests};
@@ -40,6 +41,8 @@ pub fn kubectl() -> Command {
 
 pub struct K8s {
     n: usize,
+    /// Sources and DigitalTwins the control plane must report Available.
+    resources: usize,
     monolith: Option<MonolithEndpoints>,
     pub namespace: String,
     manifest: PathBuf,
@@ -57,7 +60,7 @@ struct MonolithEndpoints {
 }
 
 impl K8s {
-    pub fn prepare(opts: &GlobalOpts, n: usize) -> Result<Self> {
+    pub fn prepare(opts: &GlobalOpts, n: usize, profile: Profile) -> Result<Self> {
         let monolith = if opts.architecture == Architecture::Monolith {
             monolith::check_ports(opts, n)?;
             Some(MonolithEndpoints {
@@ -67,16 +70,27 @@ impl K8s {
             None
         };
         let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!(
-            "k8s-{}dts-{n}",
-            if monolith.is_some() { "monolith-" } else { "" }
+            "k8s-{}dts-{n}{}",
+            if monolith.is_some() { "monolith-" } else { "" },
+            if profile.is_default() {
+                String::new()
+            } else {
+                format!("-{}", profile.slug())
+            }
         )))?;
         std::fs::create_dir_all(&dir)?;
         let manifest = dir.join("resources.yaml");
         if monolith.is_some() {
-            let resources = monolith_manifest_json(opts, n);
+            let resources = monolith_manifest_json(opts, n, &profile);
             std::fs::write(&manifest, serde_json::to_vec_pretty(&resources)?)?;
         } else {
-            manifests::write_multi(&manifest, n, &opts.external_broker_service, &opts.measure)?;
+            manifests::write_multi(
+                &manifest,
+                n,
+                &opts.external_broker_service,
+                &opts.measure,
+                &profile,
+            )?;
         }
         let broker_manifest = dir.join("broker.json");
         let broker =
@@ -84,6 +98,7 @@ impl K8s {
         std::fs::write(&broker_manifest, serde_json::to_vec_pretty(&broker)?)?;
         Ok(K8s {
             n,
+            resources: n * (profile.sources_per_group() + profile.twins_per_group()),
             monolith,
             namespace: format!("dsddt-bench-{n}"),
             manifest,
@@ -205,7 +220,7 @@ impl K8s {
         let deadline = tokio::time::Instant::from(t0 + timeout);
 
         let mut available: HashMap<(Kind, String), f64> = HashMap::new();
-        while available.len() < 2 * self.n {
+        while available.len() < self.resources {
             match tokio::time::timeout_at(deadline, watch.events.recv()).await {
                 Ok(Some((kind, name, at))) => {
                     available
@@ -215,8 +230,8 @@ impl K8s {
                 Ok(None) => bail!("control plane watch ended unexpectedly"),
                 Err(_) => bail!(
                     "{}/{} resources not Available within {}s",
-                    2 * self.n - available.len(),
-                    2 * self.n,
+                    self.resources - available.len(),
+                    self.resources,
                     timeout.as_secs()
                 ),
             }
@@ -238,7 +253,7 @@ impl K8s {
             ("cp_dt_available_max_s".to_string(), max(&dts)),
             ("cp_source_available_max_s".to_string(), max(&sources)),
         ];
-        if self.n > 1 {
+        if dts.len() > 1 {
             describe("cp_dt_available_s", &mut dts, &mut metrics);
         }
         Ok(metrics)
@@ -403,10 +418,10 @@ fn broker_manifest_json(name: &str, image: &str) -> serde_json::Value {
 }
 
 /// Deployment and Service of the monolith; the Service exposes the port of every DT.
-fn monolith_manifest_json(opts: &GlobalOpts, n: usize) -> serde_json::Value {
+fn monolith_manifest_json(opts: &GlobalOpts, n: usize, profile: &Profile) -> serde_json::Value {
     let name = monolith::NAME;
     let labels = serde_json::json!({ "app": name });
-    let env: Vec<_> = monolith::environment(opts, n, &opts.external_broker_service)
+    let env: Vec<_> = monolith::environment(opts, n, &opts.external_broker_service, profile)
         .into_iter()
         .map(|(k, v)| serde_json::json!({ "name": k, "value": v }))
         .collect();
@@ -512,7 +527,7 @@ mod tests {
     #[test]
     fn monolith_service_exposes_every_dt() {
         let opts = T::parse_from(["t", "--architecture", "monolith"]).g;
-        let m = monolith_manifest_json(&opts, 2);
+        let m = monolith_manifest_json(&opts, 2, &Profile::default());
         let ports = &m["items"][1]["spec"]["ports"];
         assert_eq!(ports.as_array().unwrap().len(), 2);
         assert_eq!(ports[1]["port"], 20001);

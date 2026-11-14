@@ -5,6 +5,7 @@ mod engine;
 mod fleet;
 mod launcher;
 mod manifests;
+mod profile;
 mod report;
 mod stats;
 
@@ -21,9 +22,12 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 /// itself runs in the cluster as a Job). Every measurement is repeated `--runs` times on a fresh deployment and
 /// reported as mean ± stddev across runs.
 ///
-/// Values are injected only through the MQTT single-value Source: the harness
-/// publishes plain integers on the Source's input topic and reads them back
-/// from each Digital Twin's WebSocket.
+/// Values are injected only through the MQTT single-value Sources: the harness
+/// publishes plain integers on the Sources' input topics and reads the measured
+/// property back from each Digital Twin's WebSocket.
+///
+/// What every one of the `n` groups contains (properties, expressions,
+/// compositions) is set by `--profile`; the `complexity` test sweeps it.
 #[derive(Parser, Debug)]
 #[command(version, about, args_override_self = true)]
 struct Cli {
@@ -103,6 +107,13 @@ pub struct GlobalOpts {
     /// [compose] First host port for Digital Twins; DT `i` is published on `base + i`.
     #[arg(long, default_value_t = 20000, global = true)]
     pub host_port_base: u16,
+
+    /// Template complexity of every group: a level (`L0`..`L8`) or a spec such as
+    /// `props=4,depth=2,width=2,ops=10,compose_depth=1,compose_fanin=2` (missing keys
+    /// keep their default; empty is `L0`, one exposed slot fed by one Source).
+    /// See `testing/src/profile.rs`.
+    #[arg(long, default_value = "L0", global = true)]
+    pub profile: String,
 
     /// Name of the measure provided by each Source.
     #[arg(long, default_value = "data", global = true)]
@@ -197,6 +208,9 @@ enum TestCommand {
     /// Time from deployment until every Digital Twin delivers data (and, on
     /// k8s, until the operator reports every resource as Available).
     Convergence(ConvergenceArgs),
+    /// Runs one of the other tests for templates of increasing complexity (the
+    /// `--levels`, or one dimension swept with `--sweep`), in a single report.
+    Complexity(ComplexityArgs),
 }
 
 #[derive(Subcommand, Debug)]
@@ -263,6 +277,55 @@ pub struct ConvergenceArgs {
     pub dts: Vec<usize>,
 }
 
+#[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComplexityTest {
+    Convergence,
+    /// `latency throughput` (one group).
+    Throughput,
+    /// `latency scale`.
+    Scale,
+    Memory,
+}
+
+#[derive(Args, Debug)]
+pub struct ComplexityArgs {
+    /// Levels to run, in order (see `--profile`).
+    #[arg(
+        long,
+        value_delimiter = ',',
+        default_value = "L0,L1,L2,L3,L4,L5,L6,L7,L8",
+        conflicts_with = "sweep"
+    )]
+    pub levels: Vec<String>,
+    /// Instead of the levels, vary one dimension of `--profile`, e.g. `depth=0,1,2,4,8`.
+    #[arg(long)]
+    pub sweep: Option<String>,
+    /// The test run at every level.
+    #[arg(long, value_enum, default_value_t = ComplexityTest::Scale)]
+    pub test: ComplexityTest,
+    /// Numbers of groups to test at every level (ignored by `throughput`).
+    #[arg(long, value_delimiter = ',', default_value = "1,10")]
+    pub dts: Vec<usize>,
+    /// [scale, memory] Messages per second sent to each group (0 = idle).
+    #[arg(long, default_value_t = 1.0)]
+    pub rate: f64,
+    /// [throughput, scale, memory] Duration of the measurement (s).
+    #[arg(long, default_value_t = 60)]
+    pub duration: u64,
+    /// [scale, memory] Extra time to wait for in-flight messages after the last send (s).
+    #[arg(long, default_value_t = 5)]
+    pub grace: u64,
+    /// [memory] Interval between two memory samples (s).
+    #[arg(long, default_value_t = 2)]
+    pub interval: u64,
+    /// [throughput] Round trips discarded before measuring.
+    #[arg(long, default_value_t = 100)]
+    pub warmup: usize,
+    /// [throughput] A message not received within this time is counted as lost (ms).
+    #[arg(long, default_value_t = 5000)]
+    pub timeout_ms: u64,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -272,7 +335,7 @@ async fn main() -> Result<()> {
     }
 
     let ctx = bench::Context::new(cli.global).await?;
-    let report = match cli.test {
+    let mut report = match cli.test {
         TestCommand::Latency {
             mode: LatencyMode::Throughput(args),
         } => bench::latency::throughput(&ctx, &args).await?,
@@ -281,7 +344,14 @@ async fn main() -> Result<()> {
         } => bench::latency::scale(&ctx, &args).await?,
         TestCommand::Memory(args) => bench::memory::run(&ctx, &args).await?,
         TestCommand::Convergence(args) => bench::convergence::run(&ctx, &args).await?,
+        TestCommand::Complexity(args) => bench::complexity::run(&ctx, &args).await?,
     };
+    // `complexity` records the profile of every level itself.
+    if let Some(parameters) = report.parameters.as_object_mut() {
+        parameters
+            .entry("profile")
+            .or_insert_with(|| ctx.profile().to_string().into());
+    }
     if ctx.opts.in_cluster {
         // Picked up by the launcher from the Job's logs.
         println!(

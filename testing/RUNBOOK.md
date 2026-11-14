@@ -110,7 +110,60 @@ Tips:
 - Each command saves its own JSON in `bench-out/results/`; copy that folder
   somewhere safe at the end of the day.
 
-## 6. If something goes wrong
+## 6. Template complexity
+
+Every group (one measured DT, `bdt-<i>`) can be more than one slot fed by one
+Source. `--profile` shapes it, for any test:
+
+| Key             | Meaning                                                                 |
+|-----------------|-------------------------------------------------------------------------|
+| `props`         | extra exposed slots (`pad<k>`), fed by the leaf's first Source           |
+| `depth`         | chain of expressions `step1 .. value`, each `{{prev}} + 1`               |
+| `width`         | Sources per leaf, summed by the first expression (needs `depth >= 1`)    |
+| `ops`           | operators per expression (`+ 1 * 1 * ..`): CPU work, no extra pods      |
+| `compose_depth` | composite twins above the leaves (`includes`), each adding `+ 1`        |
+| `compose_fanin` | leaves summed by the first composite (needs `compose_depth >= 1`)       |
+
+The harness publishes `v` to every Source of the group and expects exactly
+`compose_fanin * (width * v + depth) + compose_depth` on `bdt-<i>`'s `value`, so it
+also checks that the result is right. Every
+expression is one evaluator pod per twin in DSDDT: a group has
+`compose_fanin * depth + compose_depth` of them, `compose_fanin * width` Sources and
+`compose_fanin + compose_depth` twins (reported as `topology_*` metrics).
+
+Named levels, from the simplest (`L0`, the default, the benchmark as before) up:
+
+| Level | Profile                                                   | Pods per group* |
+|-------|-----------------------------------------------------------|-----------------|
+| L0    | (default)                                                 | 2               |
+| L1    | `props=4`                                                 | 2               |
+| L2    | `depth=1`                                                 | 3               |
+| L3    | `depth=4`                                                 | 6               |
+| L4    | `depth=4,width=2,ops=10`                                  | 7               |
+| L5    | `depth=1,compose_depth=1`                                 | 5               |
+| L6    | `depth=1,compose_depth=3`                                 | 9               |
+| L7    | `depth=2,compose_depth=1,compose_fanin=4`                 | 18              |
+| L8    | `props=8,depth=4,width=2,compose_depth=2,compose_fanin=2` | 18              |
+
+\* Sources + twins + evaluators. Size `--dts` accordingly: L8 with `--dts 100` is
+1800 pods.
+
+```sh
+$B --profile L3 latency scale --dts 10                     # one level, any test
+$B complexity --test scale --dts 1,10 --duration 30        # L0..L8, one report
+$B complexity --test convergence --levels L0,L2,L5 --dts 10
+$B complexity --test memory --dts 10 --rate 1
+$B --profile depth=1 complexity --test scale --sweep compose_depth=0,1,2,4
+```
+
+Configurations are labelled `level=L3,dts=10` (or `compose_depth=2,dts=10`).
+Extra metrics: `other_events` (events for properties other than `value`, e.g. the
+padding) and `intermediate` (with fan-in, the partial results of an expression
+re-evaluated as each input arrives; without fan-in, such values count as
+`unexpected`). `--architecture monolith` builds the same topology
+(`MONOLITH_PROFILE`).
+
+## 7. If something goes wrong
 
 - **Ctrl-C once**: the harness finishes the current step, tears down, stops.
   Twice: exits immediately (the Job deletes its namespace on SIGTERM).

@@ -1,3 +1,4 @@
+pub mod complexity;
 pub mod convergence;
 pub mod latency;
 pub mod load;
@@ -6,6 +7,7 @@ pub mod memory;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
@@ -14,6 +16,7 @@ use tokio::time::{MissedTickBehavior, interval, interval_at, sleep_until};
 
 use crate::deploy::Deployment;
 use crate::fleet::Fleet;
+use crate::profile::Profile;
 use crate::report::RunMetrics;
 use crate::stats::describe;
 use crate::{Architecture, GlobalOpts, Provider, dtc};
@@ -23,6 +26,12 @@ pub struct Context {
     /// Only needed by the compose provider.
     pub dtc: Option<PathBuf>,
     pulled: Mutex<BTreeSet<String>>,
+    /// Template complexity of the groups deployed next (`--profile`, or the level
+    /// `complexity` is running).
+    profile: Mutex<Profile>,
+    /// Whether `--keep` may leave the last run of a test running: `complexity`
+    /// only allows it on its last level.
+    keep: AtomicBool,
     /// Becomes true on the first shutdown signal and stays true.
     shutdown: watch::Receiver<bool>,
 }
@@ -38,12 +47,27 @@ impl Context {
             (Provider::Compose, Architecture::Dsddt) => Some(dtc::ensure(&opts).await?),
             _ => None,
         };
+        let profile = Profile::resolve(&opts.profile)?;
         Ok(Context {
+            profile: Mutex::new(profile),
+            keep: AtomicBool::new(opts.keep),
             opts,
             dtc,
             pulled: Mutex::new(BTreeSet::new()),
             shutdown: listen_for_shutdown(),
         })
+    }
+
+    pub fn profile(&self) -> Profile {
+        *self.profile.lock().unwrap()
+    }
+
+    pub fn set_profile(&self, profile: Profile) {
+        *self.profile.lock().unwrap() = profile;
+    }
+
+    pub fn set_keep(&self, keep: bool) {
+        self.keep.store(keep, Ordering::Relaxed);
     }
 
     fn shutting_down(&self) -> bool {
@@ -102,7 +126,8 @@ where
             _ = ctx.shutdown_requested() => Err(anyhow!("interrupted")),
         };
 
-        let keep = ctx.opts.keep && last && res.is_ok() && run + 1 == ctx.opts.runs;
+        let keep =
+            ctx.keep.load(Ordering::Relaxed) && last && res.is_ok() && run + 1 == ctx.opts.runs;
         if keep {
             eprintln!("[dts={n}] leaving {} running", dep.describe());
         } else if let Err(e) = timed(n, "tear down", dep.down()).await {
@@ -173,14 +198,31 @@ async fn one_run<F>(
 where
     F: AsyncFnMut(&Deployment, &mut Fleet) -> Result<RunMetrics>,
 {
+    let profile = ctx.profile();
     timed(n, "setup", dep.setup()).await?;
-    let mut fleet = Fleet::start(&ctx.opts, &dep.endpoints(), run);
+    let mut fleet = Fleet::start(&ctx.opts, &dep.endpoints(), run, profile);
     let t0 = Instant::now();
     // `compose up -d` or `kubectl apply`.
     timed(n, "up", dep.up()).await?;
     let deployed = t0.elapsed();
 
-    let mut metrics = vec![("deploy_s".to_string(), deployed.as_secs_f64())];
+    // What was deployed, so results can be plotted against the resources rather
+    // than the level names. For the monolith these are logical counts.
+    let mut metrics = vec![
+        (
+            "topology_twins".to_string(),
+            (n * profile.twins_per_group()) as f64,
+        ),
+        (
+            "topology_sources".to_string(),
+            (n * profile.sources_per_group()) as f64,
+        ),
+        (
+            "topology_expressions".to_string(),
+            (n * profile.expressions_per_group()) as f64,
+        ),
+        ("deploy_s".to_string(), deployed.as_secs_f64()),
+    ];
     let converged = match timed(n, "converge", converge(&ctx.opts, &mut fleet, t0)).await {
         Ok(m) => m,
         Err(e) => {

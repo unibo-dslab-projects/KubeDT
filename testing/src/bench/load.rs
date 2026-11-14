@@ -62,12 +62,12 @@ pub async fn run(
         ("sent".to_string(), sent as f64),
         ("received".to_string(), received as f64),
         ("lost".to_string(), sent.saturating_sub(received) as f64),
-        ("unexpected".to_string(), fleet.unexpected() as f64),
-        (
-            "send_rate_msg_s".to_string(),
-            sent as f64 / duration.as_secs_f64(),
-        ),
     ];
+    metrics.extend(fleet.counters());
+    metrics.extend([(
+        "send_rate_msg_s".to_string(),
+        sent as f64 / duration.as_secs_f64(),
+    )]);
     if sent > 0 {
         describe("latency_ms", &mut latencies_ms, &mut metrics);
     }

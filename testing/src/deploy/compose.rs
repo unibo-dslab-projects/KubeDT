@@ -17,6 +17,7 @@ use serde_yaml::Value;
 use super::{Endpoints, monolith};
 use crate::bench::Context as BenchContext;
 use crate::engine::run_checked;
+use crate::profile::Profile;
 use crate::{Architecture, Engine, GlobalOpts, dtc, manifests};
 
 pub struct Compose {
@@ -35,23 +36,28 @@ impl Compose {
     /// Generates the CRDs, renders them with `dtc`, adds the broker the Sources
     /// read from and publishes on the host the ports the harness needs: the
     /// broker's and one per Digital Twin.
-    pub async fn prepare(ctx: &BenchContext, n: usize) -> Result<Self> {
+    pub async fn prepare(ctx: &BenchContext, n: usize, profile: Profile) -> Result<Self> {
         let opts = &ctx.opts;
         if opts.architecture == Architecture::Monolith {
-            return Self::prepare_monolith(opts, n).await;
+            return Self::prepare_monolith(opts, n, &profile).await;
         }
         let dtc_bin = ctx
             .dtc
             .as_ref()
             .context("dtc is required by the compose provider")?;
 
-        let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("dts-{n}")))?;
+        let dir = std::path::absolute(
+            opts.work_dir
+                .join("deploy")
+                .join(deploy_dir_name("dts", n, &profile)),
+        )?;
         let manifests_dir = dir.join("manifests");
         manifests::write(
             &manifests_dir,
             n,
             &opts.external_broker_service,
             &opts.measure,
+            &profile,
         )?;
         let rendered = dtc::render(dtc_bin, &manifests_dir).await?;
 
@@ -83,7 +89,7 @@ impl Compose {
 
     /// The monolith and the broker the Sources read from, in a compose file of their own: the
     /// monolith publishes every DT's port on the host, like the DT containers do.
-    async fn prepare_monolith(opts: &GlobalOpts, n: usize) -> Result<Self> {
+    async fn prepare_monolith(opts: &GlobalOpts, n: usize, profile: &Profile) -> Result<Self> {
         monolith::check_ports(opts, n)?;
         let last = monolith::dt_port(opts, n - 1);
         if (opts.host_port_base..=last).contains(&opts.external_broker_host_port) {
@@ -93,9 +99,13 @@ impl Compose {
                 opts.host_port_base
             );
         }
-        let dir = std::path::absolute(opts.work_dir.join("deploy").join(format!("monolith-{n}")))?;
+        let dir = std::path::absolute(
+            opts.work_dir
+                .join("deploy")
+                .join(deploy_dir_name("monolith", n, profile)),
+        )?;
         std::fs::create_dir_all(&dir)?;
-        let mut compose = monolith_compose(opts, n)?;
+        let mut compose = monolith_compose(opts, n, profile)?;
         add_broker(&mut compose, opts)?;
         let compose_file = dir.join("compose.yaml");
         std::fs::write(&compose_file, serde_yaml::to_string(&compose)?)?;
@@ -228,13 +238,14 @@ impl Compose {
 
 /// The monolith as a compose service, with the host ports of every DT mapped to the same
 /// container ports (`--host-port-base` is also its `MONOLITH_PORT_BASE`).
-fn monolith_compose(opts: &GlobalOpts, n: usize) -> Result<Value> {
+fn monolith_compose(opts: &GlobalOpts, n: usize, profile: &Profile) -> Result<Value> {
     let first = monolith::dt_port(opts, 0);
     let last = monolith::dt_port(opts, n - 1);
-    let environment: Vec<String> = monolith::environment(opts, n, &opts.external_broker_service)
-        .into_iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect();
+    let environment: Vec<String> =
+        monolith::environment(opts, n, &opts.external_broker_service, profile)
+            .into_iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
     let svc = serde_yaml::to_value(serde_json::json!({
         "image": opts.monolith_image,
         "environment": environment,
@@ -247,8 +258,19 @@ fn monolith_compose(opts: &GlobalOpts, n: usize) -> Result<Value> {
     Ok(Value::Mapping(root))
 }
 
-/// Index of the Digital Twin a compose service belongs to, if it is the
-/// Digital Twin container itself (`<dt name>-digitaltwin`).
+/// Where the files of a configuration go: `<prefix>-<n>`, plus the profile for
+/// anything but the default one.
+fn deploy_dir_name(prefix: &str, n: usize, profile: &Profile) -> String {
+    if profile.is_default() {
+        format!("{prefix}-{n}")
+    } else {
+        format!("{prefix}-{n}-{}", profile.slug())
+    }
+}
+
+/// Index of the group a compose service belongs to, if it is the measured
+/// Digital Twin's container itself (`bdt-<i>-digitaltwin`). Leaves and
+/// intermediate twins (`bdt-<i>-l<k>`, `bdt-<i>-m<k>`) and evaluators are not.
 fn dt_index(service: &str) -> Option<usize> {
     service
         .strip_prefix("bdt-")?
@@ -473,7 +495,7 @@ services:
     #[test]
     fn monolith_publishes_every_dt_port() {
         let opts = T::parse_from(["t", "--architecture", "monolith"]).g;
-        let mut doc = monolith_compose(&opts, 3).unwrap();
+        let mut doc = monolith_compose(&opts, 3, &Profile::default()).unwrap();
         add_broker(&mut doc, &opts).unwrap();
         let svc = &doc["services"]["monolith"];
         assert_eq!(
@@ -488,7 +510,31 @@ services:
                 .any(|v| v.as_str() == Some(e))
         };
         assert!(has("MONOLITH_DTS=3") && has("MONOLITH_BROKER=external-broker"));
+        assert!(has(&format!("MONOLITH_PROFILE={}", Profile::default())));
         assert!(doc["services"]["external-broker"].is_mapping());
+    }
+
+    #[test]
+    fn only_measured_twins_are_published() {
+        let raw = format!(
+            "{RAW}  bdt-0-l0-digitaltwin:
+    image: kubedt-digitaltwin
+  bdt-0-m1-digitaltwin:
+    image: kubedt-digitaltwin
+  bdt-0-value-1a2b3c-evaluator:
+    image: kubedt-application
+"
+        );
+        let opts = T::parse_from(["t"]).g;
+        let (doc, ports) = publish_ports(&raw, &opts, 2).unwrap();
+        assert_eq!(ports, vec![20000, 20001]);
+        for svc in [
+            "bdt-0-l0-digitaltwin",
+            "bdt-0-m1-digitaltwin",
+            "bdt-0-value-1a2b3c-evaluator",
+        ] {
+            assert!(doc["services"][svc].get("ports").is_none(), "{svc}");
+        }
     }
 
     #[test]

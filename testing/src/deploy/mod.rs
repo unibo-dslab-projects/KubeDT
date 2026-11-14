@@ -27,7 +27,7 @@ pub type ServiceAddresses = tokio::sync::watch::Receiver<HashMap<String, String>
 /// Where the harness reaches the broker and each Digital Twin.
 pub struct Endpoints {
     pub broker: (String, u16),
-    /// Host and port of the Digital Twin with index `i`.
+    /// Host and port of the measured Digital Twin of group `i`.
     pub dts: Vec<(String, u16)>,
     /// When set (k8s), the hosts in `dts` are Service names, to be connected to
     /// through their ClusterIP once the Service exists rather than resolved by
@@ -47,8 +47,10 @@ impl Deployment {
             bail!("the number of Digital Twins must be at least 1");
         }
         Ok(match ctx.opts.provider {
-            Provider::Compose => Deployment::Compose(compose::Compose::prepare(ctx, n).await?),
-            Provider::K8s => Deployment::K8s(k8s::K8s::prepare(&ctx.opts, n)?),
+            Provider::Compose => {
+                Deployment::Compose(compose::Compose::prepare(ctx, n, ctx.profile()).await?)
+            }
+            Provider::K8s => Deployment::K8s(k8s::K8s::prepare(&ctx.opts, n, ctx.profile())?),
         })
     }
 
