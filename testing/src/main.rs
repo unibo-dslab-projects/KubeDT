@@ -157,6 +157,12 @@ pub struct GlobalOpts {
     #[arg(long, default_value = "dsddt-bench", global = true)]
     pub agent_namespace: String,
 
+    /// [k8s] A `kubernetes.io/dockerconfigjson` Secret in `--agent-namespace` to pull
+    /// private images with (e.g. the monolith's, on GHCR): copied into every benchmark
+    /// namespace and used by the Deployments the harness creates itself.
+    #[arg(long, global = true)]
+    pub image_pull_secret: Option<String>,
+
     /// [k8s] Namespace of the DSDDT operator (its pods are included in the
     /// memory samples).
     #[arg(long, default_value = "k8s-system", global = true)]

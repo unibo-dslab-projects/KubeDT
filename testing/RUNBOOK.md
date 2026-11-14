@@ -274,6 +274,17 @@ cargo run --release -- --provider compose --architecture monolith memory --dts 1
 **k8s provider**: a Deployment and Service from the same image; no operator is involved, so
 `cp_*` metrics are absent and the operator's memory is not counted.
 
+The GHCR image is private: create a pull secret in the harness's namespace and name it with
+`--image-pull-secret`; the harness copies it into every benchmark namespace (CI does the same
+with its `GITHUB_TOKEN`). On compose, `docker login ghcr.io` first.
+
+```sh
+kubectl create namespace dsddt-bench
+kubectl -n dsddt-bench create secret docker-registry ghcr-pull --docker-server=ghcr.io \
+  --docker-username=<github user> --docker-password=<token with read:packages>
+cargo run --release -- --provider k8s --architecture monolith --image-pull-secret ghcr-pull latency scale --dts 10,100
+```
+
 ```sh
 cargo run --release -- --provider k8s --architecture monolith latency scale --dts 10,100
 ```

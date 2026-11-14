@@ -53,6 +53,8 @@ pub struct K8s {
     operator_namespace: String,
     /// Where the CPU reader DaemonSet runs (the harness's namespace).
     agent_namespace: String,
+    /// Copied from the harness's namespace into the benchmark one (`--image-pull-secret`).
+    image_pull_secret: Option<String>,
     /// The cordoned nodes the harness may run on (none if not pinned).
     pub harness_nodes: Vec<String>,
     watch: Mutex<Option<AvailabilityWatch>>,
@@ -112,6 +114,7 @@ impl K8s {
             cluster_domain: opts.cluster_domain.clone(),
             operator_namespace: opts.operator_namespace.clone(),
             agent_namespace: opts.agent_namespace.clone(),
+            image_pull_secret: opts.image_pull_secret.clone(),
             harness_nodes: opts.harness_nodes.clone(),
             watch: Mutex::new(None),
             services: std::sync::Mutex::new(None),
@@ -155,6 +158,11 @@ impl K8s {
     /// from: it is test infrastructure, so it is not part of the measurements.
     pub async fn setup(&self) -> Result<()> {
         run_checked(kubectl().args(["create", "namespace", &self.namespace])).await?;
+        if let Some(secret) = &self.image_pull_secret {
+            copy_secret(secret, &self.agent_namespace, &self.namespace)
+                .await
+                .with_context(|| format!("copying the image pull secret {secret}"))?;
+        }
         *self.services.lock().unwrap() = Some(ServiceWatch::start(&self.namespace)?);
         run_checked(
             kubectl()
@@ -484,7 +492,12 @@ fn monolith_manifest_json(opts: &GlobalOpts, n: usize, profile: &Profile) -> ser
                                 "image": opts.monolith_image,
                                 "imagePullPolicy": "IfNotPresent",
                                 "env": env,
-                            }]
+                            }],
+                            "imagePullSecrets": opts
+                                .image_pull_secret
+                                .iter()
+                                .map(|s| serde_json::json!({ "name": s }))
+                                .collect::<Vec<_>>(),
                         }
                     }
                 }
@@ -496,6 +509,24 @@ fn monolith_manifest_json(opts: &GlobalOpts, n: usize, profile: &Profile) -> ser
                 "spec": { "selector": labels, "ports": ports }
             }
         ]
+    })
+}
+
+/// Copies the Secret `name` from namespace `from` to namespace `to`: its type and data
+/// only, so it is created afresh.
+async fn copy_secret(name: &str, from: &str, to: &str) -> Result<()> {
+    let out = run_checked(kubectl().args(["get", "secret", name, "-n", from, "-o", "json"])).await?;
+    let secret: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    crate::launcher::apply(&secret_copy(&secret, name, to)).await
+}
+
+fn secret_copy(secret: &serde_json::Value, name: &str, namespace: &str) -> serde_json::Value {
+    serde_json::json!({
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": { "name": name, "namespace": namespace },
+        "type": secret["type"],
+        "data": secret["data"],
     })
 }
 
@@ -663,6 +694,36 @@ mod tests {
                 .unwrap()
                 .iter()
                 .any(|e| e["name"] == "MONOLITH_DTS" && e["value"] == "2")
+        );
+    }
+
+    #[test]
+    fn monolith_pulls_with_the_secret() {
+        let pull_secrets = |args: &[&str]| {
+            let opts = T::parse_from(args).g;
+            monolith_manifest_json(&opts, 1, &Profile::default())["items"][0]["spec"]["template"]
+                ["spec"]["imagePullSecrets"]
+                .clone()
+        };
+        assert_eq!(pull_secrets(&["t"]), serde_json::json!([]));
+        assert_eq!(
+            pull_secrets(&["t", "--image-pull-secret", "ghcr-pull"]),
+            serde_json::json!([{ "name": "ghcr-pull" }])
+        );
+        let secret = serde_json::json!({
+            "metadata": { "name": "ghcr-pull", "namespace": "dsddt-bench", "uid": "1", "resourceVersion": "2" },
+            "type": "kubernetes.io/dockerconfigjson",
+            "data": { ".dockerconfigjson": "e30=" }
+        });
+        assert_eq!(
+            secret_copy(&secret, "ghcr-pull", "dsddt-bench-1"),
+            serde_json::json!({
+                "apiVersion": "v1",
+                "kind": "Secret",
+                "metadata": { "name": "ghcr-pull", "namespace": "dsddt-bench-1" },
+                "type": "kubernetes.io/dockerconfigjson",
+                "data": { ".dockerconfigjson": "e30=" }
+            })
         );
     }
 

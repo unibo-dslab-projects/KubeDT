@@ -304,6 +304,24 @@ fn foreign_pods(pods: &serde_json::Value, agent_namespace: &str) -> Vec<String> 
         .collect()
 }
 
+/// Reading the image pull secret (`--image-pull-secret`) and creating its copies in the
+/// benchmark namespaces.
+fn pull_secret_rules(secret: Option<&str>) -> Vec<serde_json::Value> {
+    secret
+        .map(|s| {
+            vec![
+                json!({
+                    "apiGroups": [""],
+                    "resources": ["secrets"],
+                    "resourceNames": [s],
+                    "verbs": ["get", "patch"]
+                }),
+                json!({ "apiGroups": [""], "resources": ["secrets"], "verbs": ["create"] }),
+            ]
+        })
+        .unwrap_or_default()
+}
+
 /// Namespace, RBAC, CPU reader DaemonSet and Job for the in-cluster harness, pinned to
 /// the nodes matching `selector` (cordoned: hence the toleration) if given.
 fn agent_manifest(
@@ -344,7 +362,7 @@ fn agent_manifest(
             "effect": "NoSchedule"
         }]);
     }
-    json!({
+    let mut manifest = json!({
         "apiVersion": "v1",
         "kind": "List",
         "items": [
@@ -425,10 +443,15 @@ fn agent_manifest(
                 }
             }
         ]
-    })
+    });
+    if let Some(rules) = manifest["items"][2]["rules"].as_array_mut() {
+        rules.extend(pull_secret_rules(opts.image_pull_secret.as_deref()));
+    }
+    manifest
 }
 
-async fn apply(manifest: &serde_json::Value) -> Result<()> {
+/// `kubectl apply` of a manifest.
+pub(crate) async fn apply(manifest: &serde_json::Value) -> Result<()> {
     let mut child = kubectl()
         .args(["apply", "-f", "-"])
         .stdin(Stdio::piped())
@@ -614,6 +637,31 @@ mod failure_tests {
         }
         let err = f.record(anyhow!("boom")).unwrap_err();
         assert!(err.is::<LostTrack>());
+    }
+
+    #[test]
+    fn may_read_the_image_pull_secret() {
+        #[derive(clap::Parser)]
+        struct T {
+            #[command(flatten)]
+            g: GlobalOpts,
+        }
+        let secret_rules = |args: &[&str]| {
+            let opts = <T as clap::Parser>::parse_from(args).g;
+            let m = agent_manifest(&opts, "job", &[], None);
+            assert_eq!(m["items"][2]["kind"], "ClusterRole");
+            m["items"][2]["rules"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["resources"][0] == "secrets")
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert!(secret_rules(&["t"]).is_empty());
+        let rules = secret_rules(&["t", "--image-pull-secret", "ghcr-pull"]);
+        assert_eq!(rules[0]["resourceNames"], serde_json::json!(["ghcr-pull"]));
+        assert_eq!(rules[1]["verbs"], serde_json::json!(["create"]));
     }
 
     #[test]
