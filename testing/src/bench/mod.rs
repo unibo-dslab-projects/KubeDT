@@ -4,6 +4,7 @@ pub mod cpu;
 pub mod latency;
 pub mod load;
 pub mod memory;
+pub mod saturation;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -202,8 +203,6 @@ where
     let profile = ctx.profile();
     timed(n, "setup", dep.setup()).await?;
     let mut fleet = Fleet::start(&ctx.opts, &dep.endpoints(), run, profile);
-    // Only the benchmark's broker is running yet.
-    let cpu_before_up = cpu::snapshot(dep).await;
     let t0 = Instant::now();
     // `compose up -d` or `kubectl apply`.
     timed(n, "up", dep.up()).await?;
@@ -246,11 +245,6 @@ where
 
     let cpu_before_test = cpu::snapshot(dep).await;
     let (broker, external) = (&ctx.opts.broker_service, &ctx.opts.external_broker_service);
-    // From `up` until every DT converged (and the second of settling above): the cost of
-    // starting the deployment.
-    if let (Some(a), Some(b)) = (&cpu_before_up, &cpu_before_test) {
-        metrics.extend(cpu::delta("startup", a, b, None, external, broker));
-    }
 
     let started = Instant::now();
     metrics.extend(timed(n, "test", test(dep, &mut fleet)).await?);

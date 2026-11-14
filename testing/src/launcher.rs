@@ -15,6 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use crate::GlobalOpts;
 use crate::deploy::k8s::kubectl;
 use crate::engine::run_checked;
+use crate::node_agent;
 use crate::report::Report;
 
 /// Prefix of the log line carrying the JSON report of the in-cluster run.
@@ -64,19 +65,81 @@ impl Failures {
 pub async fn run(opts: &GlobalOpts) -> Result<Report> {
     let ts = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let job = format!("dsddt-bench-{ts}");
-    let ns = opts.agent_namespace.as_str();
 
+    let harness = harness_nodes(opts).await?;
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     args.extend(["--in-cluster", "--work-dir", AGENT_WORK_DIR].map(String::from));
+    // Nodes this launcher cordoned, to uncordon afterwards.
+    let mut cordoned = Vec::new();
+    if let Some(h) = &harness {
+        args.extend(["--harness-nodes".to_string(), h.nodes.join(",")]);
+        cordoned = cordon(h, &opts.agent_namespace).await?;
+    }
 
-    let manifest = agent_manifest(opts, &job, &args);
+    let res = launch(opts, &job, &args, harness.as_ref()).await;
+    if let Some(h) = &harness
+        && !cordoned.is_empty()
+    {
+        // By label when this launcher cordoned them all, so the selector stays the source.
+        let target: Vec<String> = if cordoned.len() == h.nodes.len() {
+            vec!["-l".to_string(), h.selector.clone()]
+        } else {
+            cordoned.clone()
+        };
+        if matches!(&res, Err(e) if e.is::<LostTrack>()) {
+            eprintln!(
+                "{} left cordoned for the Job still running: `kubectl uncordon {}` once it is done.",
+                cordoned.join(", "),
+                target.join(" ")
+            );
+        } else {
+            eprintln!("Uncordoning {} ...", cordoned.join(", "));
+            if let Err(e) = run_checked(kubectl().arg("uncordon").args(&target)).await {
+                eprintln!("warning: could not uncordon {}: {e:#}", cordoned.join(", "));
+            }
+        }
+    }
+    res
+}
+
+/// Creates the Job (on the harness nodes, if any) and follows it.
+async fn launch(
+    opts: &GlobalOpts,
+    job: &str,
+    args: &[String],
+    harness: Option<&HarnessNodes>,
+) -> Result<Report> {
+    let ns = opts.agent_namespace.as_str();
+    let manifest = agent_manifest(opts, job, args, harness.map(|h| h.selector.as_str()));
     apply(&manifest)
         .await
         .context("creating the benchmark Job")?;
-    eprintln!("Started Job {ns}/{job} (image {})", opts.agent_image);
+    eprintln!(
+        "Started Job {ns}/{job} (image {}{})",
+        opts.agent_image,
+        harness
+            .map(|h| format!(", on {}", h.nodes.join(" or ")))
+            .unwrap_or_default()
+    );
+    // The first CPU reading is taken once the deployment converged, but a reader that
+    // cannot start (e.g. a host without cgroup v2) is better reported right away.
+    if let Err(e) = run_checked(kubectl().args([
+        "rollout",
+        "status",
+        &format!("daemonset/{}", node_agent::DAEMONSET),
+        "-n",
+        ns,
+        "--timeout=3m",
+    ]))
+    .await
+    {
+        eprintln!(
+            "warning: the CPU reader DaemonSet is not ready, CPU metrics may be missing: {e:#}"
+        );
+    }
 
     let res = tokio::select! {
-        r = follow(ns, &job) => r,
+        r = follow(ns, job) => r,
         _ = tokio::signal::ctrl_c() => Err(anyhow!("interrupted")),
     };
     match &res {
@@ -87,17 +150,200 @@ pub async fn run(opts: &GlobalOpts) -> Result<Report> {
         Err(_) => {
             // The agent cleans up its namespace on SIGTERM.
             eprintln!("Deleting Job {ns}/{job} ...");
-            let _ = run_checked(kubectl().args(["delete", "job", &job, "-n", ns, "--wait=false"]))
-                .await;
+            let _ =
+                run_checked(kubectl().args(["delete", "job", job, "-n", ns, "--wait=false"])).await;
         }
         Ok(_) => {}
     }
     res
 }
 
-/// Namespace, RBAC and Job for the in-cluster harness.
-fn agent_manifest(opts: &GlobalOpts, job: &str, args: &[String]) -> serde_json::Value {
+/// The nodes the harness runs on: those matching `--agent-node-selector`.
+struct HarnessNodes {
+    /// The label selector (`key` or `key=value`).
+    selector: String,
+    nodes: Vec<String>,
+}
+
+/// The nodes `--agent-node-selector` matches, or `None` for `none`.
+async fn harness_nodes(opts: &GlobalOpts) -> Result<Option<HarnessNodes>> {
+    let selector = opts.agent_node_selector.trim();
+    if selector == "none" {
+        return Ok(None);
+    }
+    let out = run_checked(kubectl().args(["get", "nodes", "-o", "json"])).await?;
+    let nodes: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    Ok(Some(HarnessNodes {
+        selector: selector.to_string(),
+        nodes: select_nodes(&nodes, selector)?,
+    }))
+}
+
+/// `key` or `key=value`.
+fn parse_selector(selector: &str) -> Result<(&str, Option<&str>)> {
+    let (key, value) = match selector.split_once('=') {
+        Some((k, v)) => (k.trim(), Some(v.trim())),
+        None => (selector.trim(), None),
+    };
+    if key.is_empty() || selector.contains(',') || selector.contains("!=") {
+        bail!("--agent-node-selector takes one label: `key` or `key=value`, got {selector:?}");
+    }
+    Ok((key, value))
+}
+
+/// Names of the nodes matching `selector`; fails if none does, or if no other node is
+/// schedulable (cordoning them would leave nowhere to deploy).
+fn select_nodes(nodes: &serde_json::Value, selector: &str) -> Result<Vec<String>> {
+    let (key, value) = parse_selector(selector)?;
+    let items = nodes["items"].as_array().cloned().unwrap_or_default();
+    let name = |n: &serde_json::Value| n["metadata"]["name"].as_str().unwrap_or("").to_string();
+    let matches = |n: &serde_json::Value| match (n["metadata"]["labels"].get(key), value) {
+        (Some(_), None) => true,
+        (Some(v), Some(want)) => v.as_str() == Some(want),
+        (None, _) => false,
+    };
+    let chosen: Vec<String> = items.iter().filter(|n| matches(n)).map(name).collect();
+    if chosen.is_empty() {
+        bail!(
+            "no node has the label {selector:?} (--agent-node-selector); `none` lets the \
+             scheduler place the harness"
+        );
+    }
+    let others = items
+        .iter()
+        .filter(|n| !matches(n) && n["spec"]["unschedulable"].as_bool() != Some(true))
+        .count();
+    if others == 0 {
+        bail!(
+            "every schedulable node has the label {selector:?}: cordoning them would leave none \
+             for the benchmark (--agent-node-selector none to skip)"
+        );
+    }
+    Ok(chosen)
+}
+
+/// Cordons the harness nodes by label, so nothing but DaemonSets and the harness is
+/// scheduled there. Returns those that were schedulable before (to be uncordoned
+/// afterwards). Warns about pods already running there, which would share the
+/// harness's CPU.
+async fn cordon(harness: &HarnessNodes, agent_namespace: &str) -> Result<Vec<String>> {
+    let out = run_checked(kubectl().args([
+        "get",
+        "nodes",
+        "-l",
+        &harness.selector,
+        "-o",
+        r#"jsonpath={range .items[*]}{.metadata.name}{" "}{.spec.unschedulable}{"\n"}{end}"#,
+    ]))
+    .await?;
+    let schedulable: Vec<String> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.split_whitespace();
+            let name = parts.next()?;
+            (parts.next() != Some("true")).then(|| name.to_string())
+        })
+        .collect();
+    if !schedulable.is_empty() {
+        eprintln!(
+            "Cordoning the nodes labelled {} ({}) for the harness ...",
+            harness.selector,
+            schedulable.join(", ")
+        );
+        run_checked(kubectl().args(["cordon", "-l", &harness.selector]))
+            .await
+            .with_context(|| format!("cordoning the nodes labelled {}", harness.selector))?;
+    }
+    for node in &harness.nodes {
+        let out = run_checked(kubectl().args([
+            "get",
+            "pods",
+            "-A",
+            "--field-selector",
+            &format!("spec.nodeName={node},status.phase=Running"),
+            "-o",
+            "json",
+        ]))
+        .await?;
+        let pods: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+        let squatters = foreign_pods(&pods, agent_namespace);
+        if !squatters.is_empty() {
+            eprintln!(
+                "warning: already running on {node}, sharing its CPU with the harness (delete \
+                 them to have them rescheduled elsewhere): {}",
+                squatters.join(", ")
+            );
+        }
+    }
+    Ok(schedulable)
+}
+
+/// Pods that are neither DaemonSet-managed, nor the cluster's own (`kube-system`), nor
+/// the harness's: as `namespace/name`.
+fn foreign_pods(pods: &serde_json::Value, agent_namespace: &str) -> Vec<String> {
+    pods["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| {
+            let ns = p["metadata"]["namespace"].as_str().unwrap_or("");
+            let daemon = p["metadata"]["ownerReferences"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|o| o["kind"] == "DaemonSet");
+            !daemon && ns != "kube-system" && ns != agent_namespace
+        })
+        .map(|p| {
+            format!(
+                "{}/{}",
+                p["metadata"]["namespace"].as_str().unwrap_or("?"),
+                p["metadata"]["name"].as_str().unwrap_or("?")
+            )
+        })
+        .collect()
+}
+
+/// Namespace, RBAC, CPU reader DaemonSet and Job for the in-cluster harness, pinned to
+/// the nodes matching `selector` (cordoned: hence the toleration) if given.
+fn agent_manifest(
+    opts: &GlobalOpts,
+    job: &str,
+    args: &[String],
+    selector: Option<&str>,
+) -> serde_json::Value {
     let ns = &opts.agent_namespace;
+    let mut pod_spec = json!({
+        "serviceAccountName": AGENT_NAME,
+        "restartPolicy": "Never",
+        // Time to delete the benchmark namespace on SIGTERM.
+        "terminationGracePeriodSeconds": 600,
+        // Service FQDNs resolve at the first query instead of
+        // going through every search domain.
+        "dnsConfig": { "options": [{ "name": "ndots", "value": "1" }] },
+        "containers": [{
+            "name": "harness",
+            "image": opts.agent_image,
+            "imagePullPolicy": opts.agent_pull_policy,
+            "args": args
+        }]
+    });
+    if let Some((key, value)) = selector.and_then(|s| parse_selector(s).ok()) {
+        let expression = match value {
+            Some(v) => json!({ "key": key, "operator": "In", "values": [v] }),
+            None => json!({ "key": key, "operator": "Exists" }),
+        };
+        pod_spec["affinity"] = json!({ "nodeAffinity": {
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+                "nodeSelectorTerms": [{ "matchExpressions": [expression] }]
+            }
+        } });
+        pod_spec["tolerations"] = json!([{
+            "key": "node.kubernetes.io/unschedulable",
+            "operator": "Exists",
+            "effect": "NoSchedule"
+        }]);
+    }
     json!({
         "apiVersion": "v1",
         "kind": "List",
@@ -148,16 +394,11 @@ fn agent_manifest(opts: &GlobalOpts, job: &str, args: &[String]) -> serde_json::
                         "resources": ["pods"],
                         "verbs": ["get", "list"]
                     },
-                    // CPU time from every node's kubelet Summary API, through the API server.
+                    // CPU readings, through the CPU reader DaemonSet's pods.
                     {
                         "apiGroups": [""],
-                        "resources": ["nodes"],
-                        "verbs": ["get", "list"]
-                    },
-                    {
-                        "apiGroups": [""],
-                        "resources": ["nodes/proxy"],
-                        "verbs": ["get"]
+                        "resources": ["pods/exec"],
+                        "verbs": ["create"]
                     }
                 ]
             },
@@ -172,6 +413,7 @@ fn agent_manifest(opts: &GlobalOpts, job: &str, args: &[String]) -> serde_json::
                 },
                 "subjects": [{ "kind": "ServiceAccount", "name": AGENT_NAME, "namespace": ns }]
             },
+            node_agent::daemonset(ns, &opts.agent_image, &opts.agent_pull_policy),
             {
                 "apiVersion": "batch/v1",
                 "kind": "Job",
@@ -179,23 +421,7 @@ fn agent_manifest(opts: &GlobalOpts, job: &str, args: &[String]) -> serde_json::
                 "spec": {
                     "backoffLimit": 0,
                     "ttlSecondsAfterFinished": 86400,
-                    "template": {
-                        "spec": {
-                            "serviceAccountName": AGENT_NAME,
-                            "restartPolicy": "Never",
-                            // Time to delete the benchmark namespace on SIGTERM.
-                            "terminationGracePeriodSeconds": 600,
-                            // Service FQDNs resolve at the first query instead of
-                            // going through every search domain.
-                            "dnsConfig": { "options": [{ "name": "ndots", "value": "1" }] },
-                            "containers": [{
-                                "name": "harness",
-                                "image": opts.agent_image,
-                                "imagePullPolicy": opts.agent_pull_policy,
-                                "args": args
-                            }]
-                        }
-                    }
+                    "template": { "spec": pod_spec }
                 }
             }
         ]
@@ -388,5 +614,46 @@ mod failure_tests {
         }
         let err = f.record(anyhow!("boom")).unwrap_err();
         assert!(err.is::<LostTrack>());
+    }
+
+    #[test]
+    fn selects_the_harness_nodes_by_label() {
+        let nodes = serde_json::json!({ "items": [
+            { "metadata": { "name": "k8s-control", "labels": { "node.kubernetes.io/microk8s-controlplane": "microk8s-controlplane" } }, "spec": {} },
+            { "metadata": { "name": "k8s-worker1", "labels": { "node.kubernetes.io/microk8s-worker": "microk8s-worker" } }, "spec": {} },
+            { "metadata": { "name": "k8s-worker2", "labels": {} }, "spec": { "unschedulable": true } }
+        ] });
+        let cp = "node.kubernetes.io/microk8s-controlplane";
+        assert_eq!(
+            super::select_nodes(&nodes, cp).unwrap(),
+            vec!["k8s-control"]
+        );
+        assert_eq!(
+            super::select_nodes(&nodes, &format!("{cp}=microk8s-controlplane")).unwrap(),
+            vec!["k8s-control"]
+        );
+        assert!(super::select_nodes(&nodes, &format!("{cp}=other")).is_err());
+        // The only other schedulable node would be cordoned too.
+        assert!(super::select_nodes(&nodes, "node.kubernetes.io/microk8s-worker").is_ok());
+        let alone = serde_json::json!({ "items": [
+            { "metadata": { "name": "solo", "labels": { "role": "cp" } }, "spec": {} }
+        ] });
+        assert!(super::select_nodes(&alone, "role").is_err());
+        assert!(super::parse_selector("a,b").is_err());
+        assert!(super::parse_selector("a!=b").is_err());
+    }
+
+    #[test]
+    fn foreign_pods_on_the_harness_node() {
+        let pods = serde_json::json!({ "items": [
+            { "metadata": { "namespace": "kube-system", "name": "coredns" } },
+            { "metadata": { "namespace": "x", "name": "ds", "ownerReferences": [{ "kind": "DaemonSet" }] } },
+            { "metadata": { "namespace": "dsddt-bench", "name": "job" } },
+            { "metadata": { "namespace": "k8s-system", "name": "k8s-vernemq-0" } }
+        ] });
+        assert_eq!(
+            super::foreign_pods(&pods, "dsddt-bench"),
+            vec!["k8s-system/k8s-vernemq-0"]
+        );
     }
 }

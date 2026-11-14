@@ -1,6 +1,6 @@
 //! Thin wrappers around the container engine CLI.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use anyhow::{Context, Result, bail};
@@ -83,12 +83,26 @@ impl Engine {
 
     /// Cumulative CPU time of the given running containers since they started:
     /// `(container name, seconds)`, from `usage_usec` in their cgroup v2 `cpu.stat`.
+    /// A container whose file cannot be read is left out with a warning.
+    pub async fn cpu_usage(self, ids: &[String]) -> Result<Vec<(String, f64)>> {
+        let mut samples = Vec::new();
+        for (name, file) in self.cpu_stat_files(ids).await? {
+            match read_cpu_stat(&file) {
+                Ok(seconds) => samples.push((name, seconds)),
+                Err(e) => eprintln!("warning: no CPU reading for {name}: {e:#}"),
+            }
+        }
+        Ok(samples)
+    }
+
+    /// The cgroup v2 `cpu.stat` file of each of the given running containers:
+    /// `(container name, path)`. The file disappears with the container.
     ///
     /// The images are distroless (no shell to `exec`), so the file is read from the
     /// host: the container's main process gives its cgroup (`/proc/<pid>/cgroup`),
     /// whatever the cgroup driver, for rootful and rootless engines alike. A
-    /// container that is not running or cannot be read is left out with a warning.
-    pub async fn cpu_usage(self, ids: &[String]) -> Result<Vec<(String, f64)>> {
+    /// container that is not running or cannot be located is left out with a warning.
+    pub async fn cpu_stat_files(self, ids: &[String]) -> Result<Vec<(String, PathBuf)>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -99,7 +113,7 @@ impl Engine {
         )
         .await?;
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let mut samples = Vec::new();
+        let mut files = Vec::new();
         for line in stdout.lines().filter(|l| !l.trim().is_empty()) {
             let Some((name, pid)) = line.split_once('\t') else {
                 bail!("unexpected inspect line: {line:?}");
@@ -114,22 +128,27 @@ impl Engine {
                 eprintln!("warning: no CPU reading for {name}: not running");
                 continue;
             }
-            match read_cpu_usage(pid) {
-                Ok(seconds) => samples.push((name.to_string(), seconds)),
+            match cpu_stat_file(pid) {
+                Ok(file) => files.push((name.to_string(), file)),
                 Err(e) => eprintln!("warning: no CPU reading for {name}: {e:#}"),
             }
         }
-        Ok(samples)
+        Ok(files)
     }
 }
 
-/// `usage_usec` of the cgroup of process `pid`, in seconds.
-fn read_cpu_usage(pid: u32) -> Result<f64> {
+/// The `cpu.stat` of the cgroup of process `pid`.
+fn cpu_stat_file(pid: u32) -> Result<PathBuf> {
     let cgroups = std::fs::read_to_string(format!("/proc/{pid}/cgroup"))?;
     let path = cgroup_v2_path(&cgroups).context("not in a cgroup v2 hierarchy")?;
-    let file = format!("/sys/fs/cgroup{path}/cpu.stat");
-    let stat = std::fs::read_to_string(&file).with_context(|| format!("reading {file}"))?;
-    let usec = usage_usec(&stat).with_context(|| format!("no usage_usec in {file}"))?;
+    Ok(PathBuf::from(format!("/sys/fs/cgroup{path}/cpu.stat")))
+}
+
+/// `usage_usec` of a cgroup's `cpu.stat`, in seconds.
+pub fn read_cpu_stat(file: &Path) -> Result<f64> {
+    let stat =
+        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+    let usec = usage_usec(&stat).with_context(|| format!("no usage_usec in {}", file.display()))?;
     Ok(usec as f64 / 1e6)
 }
 
@@ -205,7 +224,8 @@ mod tests {
     fn own_cgroup_is_readable() {
         // The harness's own process, on a cgroup v2 host.
         if std::path::Path::new("/sys/fs/cgroup/cgroup.controllers").exists() {
-            assert!(super::read_cpu_usage(std::process::id()).unwrap() >= 0.0);
+            let file = super::cpu_stat_file(std::process::id()).unwrap();
+            assert!(super::read_cpu_stat(&file).unwrap() >= 0.0);
         }
     }
 

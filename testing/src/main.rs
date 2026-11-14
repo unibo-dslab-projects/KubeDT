@@ -5,6 +5,7 @@ mod engine;
 mod fleet;
 mod launcher;
 mod manifests;
+mod node_agent;
 mod profile;
 mod report;
 mod stats;
@@ -173,9 +174,25 @@ pub struct GlobalOpts {
     #[arg(long, default_value = "cluster.local", global = true)]
     pub cluster_domain: String,
 
+    /// [k8s] Label (`key` or `key=value`) of the node(s) the harness Job runs on; `none`
+    /// lets the scheduler choose. Unless `none`, those nodes are cordoned by label for
+    /// the benchmark (and uncordoned afterwards if they were not already), so the system
+    /// under test runs on the others, and they are left out of `node_cpu_util_*`
+    /// (reported as `harness_node_cpu_util`).
+    #[arg(
+        long,
+        default_value = "node.kubernetes.io/microk8s-controlplane",
+        global = true
+    )]
+    pub agent_node_selector: String,
+
     /// Set by the launcher on the harness running inside the cluster.
     #[arg(long, hide = true, global = true)]
     pub in_cluster: bool,
+
+    /// Set by the launcher: the cordoned nodes the in-cluster harness may run on.
+    #[arg(long, hide = true, value_delimiter = ',', global = true)]
+    pub harness_nodes: Vec<String>,
 }
 
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,6 +228,15 @@ enum TestCommand {
     /// Runs one of the other tests for templates of increasing complexity (the
     /// `--levels`, or one dimension swept with `--sweep`), in a single report.
     Complexity(ComplexityArgs),
+    /// [internal] Run by the k8s CPU reader DaemonSet: waits forever.
+    #[command(hide = true)]
+    CpuAgent,
+    /// [internal] Prints this node's CPU readings (see `node_agent.rs`).
+    #[command(hide = true)]
+    CpuRead {
+        #[arg(long, default_value = node_agent::CGROUP_MOUNT)]
+        cgroup_root: PathBuf,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -219,6 +245,9 @@ pub enum LatencyMode {
     Throughput(ThroughputArgs),
     /// N identical DTs, each receiving `--rate` messages per second.
     Scale(ScaleArgs),
+    /// One closed-loop client per DT on growing deployments, to find the number of DTs
+    /// that saturates the busiest machine's CPU (doubling, then a binary search).
+    Saturation(SaturationArgs),
 }
 
 #[derive(Args, Debug)]
@@ -239,15 +268,41 @@ pub struct ScaleArgs {
     /// Numbers of Digital Twins to test, e.g. `10,100,1000`.
     #[arg(long, value_delimiter = ',', default_value = "10,100,1000")]
     pub dts: Vec<usize>,
-    /// Messages per second sent to each DT (spread evenly over the second).
-    #[arg(long, default_value_t = 1.0)]
-    pub rate: f64,
+    /// Messages per second sent to each DT (spread evenly over the second). Several
+    /// rates, e.g. `1,10,50`, run every `--dts` value at each of them.
+    #[arg(long, value_delimiter = ',', default_value = "1")]
+    pub rate: Vec<f64>,
     /// Duration of the measurement (s).
     #[arg(long, default_value_t = 60)]
     pub duration: u64,
     /// Extra time to wait for in-flight messages after the last send (s).
     #[arg(long, default_value_t = 5)]
     pub grace: u64,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct SaturationArgs {
+    /// Busiest machine's CPU utilization (0-1) at which a deployment counts as saturated.
+    #[arg(long, default_value_t = 0.9)]
+    pub threshold: f64,
+    /// First number of DTs tried; it doubles until saturation.
+    #[arg(long, default_value_t = 1)]
+    pub start_dts: usize,
+    /// Largest number of DTs tried.
+    #[arg(long, default_value_t = 256)]
+    pub max_dts: usize,
+    /// The binary search stops within this fraction of the answer (0: exact).
+    #[arg(long, default_value_t = 0.1)]
+    pub precision: f64,
+    /// Duration of every measurement (s).
+    #[arg(long, default_value_t = 60)]
+    pub duration: u64,
+    /// Round trips every client does before measuring.
+    #[arg(long, default_value_t = 20)]
+    pub warmup: usize,
+    /// A message not received within this time is counted as lost (ms).
+    #[arg(long, default_value_t = 5000)]
+    pub timeout_ms: u64,
 }
 
 #[derive(Args, Debug)]
@@ -285,6 +340,8 @@ pub enum ComplexityTest {
     /// `latency scale`.
     Scale,
     Memory,
+    /// `latency saturation`: the saturating number of groups at every level.
+    Saturation,
 }
 
 #[derive(Args, Debug)]
@@ -318,17 +375,34 @@ pub struct ComplexityArgs {
     /// [memory] Interval between two memory samples (s).
     #[arg(long, default_value_t = 2)]
     pub interval: u64,
-    /// [throughput] Round trips discarded before measuring.
+    /// [throughput, saturation] Round trips discarded before measuring (per client).
     #[arg(long, default_value_t = 100)]
     pub warmup: usize,
-    /// [throughput] A message not received within this time is counted as lost (ms).
+    /// [throughput, saturation] A message not received within this time is counted as lost (ms).
     #[arg(long, default_value_t = 5000)]
     pub timeout_ms: u64,
+    /// [saturation] See `latency saturation`.
+    #[arg(long, default_value_t = 0.9)]
+    pub threshold: f64,
+    /// [saturation] See `latency saturation`.
+    #[arg(long, default_value_t = 1)]
+    pub start_dts: usize,
+    /// [saturation] See `latency saturation`.
+    #[arg(long, default_value_t = 256)]
+    pub max_dts: usize,
+    /// [saturation] See `latency saturation`.
+    #[arg(long, default_value_t = 0.1)]
+    pub precision: f64,
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    match &cli.test {
+        TestCommand::CpuAgent => return node_agent::idle().await,
+        TestCommand::CpuRead { cgroup_root } => return node_agent::read(cgroup_root),
+        _ => {}
+    }
     if cli.global.provider == Provider::K8s && !cli.global.in_cluster {
         let report = launcher::run(&cli.global).await?;
         return finish(&report, &cli.global);
@@ -344,7 +418,11 @@ async fn main() -> Result<()> {
         } => bench::latency::scale(&ctx, &args).await?,
         TestCommand::Memory(args) => bench::memory::run(&ctx, &args).await?,
         TestCommand::Convergence(args) => bench::convergence::run(&ctx, &args).await?,
+        TestCommand::Latency {
+            mode: LatencyMode::Saturation(args),
+        } => bench::saturation::run(&ctx, &args).await?,
         TestCommand::Complexity(args) => bench::complexity::run(&ctx, &args).await?,
+        TestCommand::CpuAgent | TestCommand::CpuRead { .. } => unreachable!(),
     };
     // `complexity` records the profile of every level itself.
     if let Some(parameters) = report.parameters.as_object_mut() {

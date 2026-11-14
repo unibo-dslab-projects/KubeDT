@@ -102,7 +102,44 @@ $B memory --dts 1,10,100 --rate 0              # idle baseline
 $B latency throughput --duration 30
 $B latency scale --dts 10,100 --rate 1 --duration 60
 $B latency scale --dts 1000 --rate 1 --duration 60   # only if 100 was healthy
+$B latency scale --dts 1,10 --rate 10,50 --duration 60   # higher rates, few sizes
+$B latency saturation --runs 3                         # DTs that saturate the CPU
 ```
+
+**Higher rates.** `--rate` takes a list: every `--dts` value runs at each rate,
+labelled `rate=<r>,dts=<n>`. Keep the sizes few, since the grid grows fast.
+
+**Saturation.** `latency saturation` runs one closed-loop client per DT. Each client
+publishes a value, waits for it on its DT's WebSocket (or `--timeout-ms`), and
+publishes the next. A client has at most one value in flight, and replies are routed
+by DT, so the clients never confuse each other's replies. Starting from
+`--start-dts` (1), the number of DTs doubles until the busiest machine's CPU
+utilization (`node_cpu_util_max`, mean over the runs) reaches `--threshold` (0.9).
+Then a binary search between the last unsaturated and the first saturated size
+narrows it to within `--precision` (10%; 0 for exact). It never goes beyond
+`--max-dts` (256). A size whose deployment fails (e.g. it does not converge) counts
+as saturated, and its error is recorded. `parameters.saturating_dts` is the answer
+(`null` if `--max-dts` did not saturate). `probes` lists every size in the order
+tried, and every size gets its own configuration with `clients`,
+`throughput_msg_s`, `client_throughput_msg_s_*` (fairness across DTs), latency and
+`node_cpu_util_{max,mean}`. The measurement starts once every client has done
+`--warmup` round trips (20), and lasts `--duration` (60 s). `complexity --test
+saturation` gives the saturating size at every level (in `steps[].test_parameters`).
+
+**Where the harness runs.** The launcher pins the harness Job to the nodes with the
+label `--agent-node-selector` (`key` or `key=value`; default
+`node.kubernetes.io/microk8s-controlplane`, MicroK8s's control plane). It first
+cordons those nodes by label (`kubectl cordon -l <label>`). The system under test
+then lands on the other nodes, and the harness has its node to itself (DaemonSets,
+such as the CPU reader, still run there). Afterwards it uncordons the nodes it
+cordoned, by the same label. Nodes that were already cordoned stay cordoned. It
+warns about pods already running there (e.g. an operator deployed before the
+cordon). Delete those pods to move them, or cordon before deploying the operator,
+as CI does. Those nodes are left out of `node_cpu_util_*` and reported as
+`harness_node_cpu_util`. On a cluster labelled differently, pass its label (e.g.
+`node-role.kubernetes.io/control-plane`). `--agent-node-selector none` restores the
+old behaviour (no pin, no cordon). Cordoning needs `nodes` patch rights for whoever
+launches.
 
 Tips:
 - Run them inside `tmux`: a run with `--dts 100` × 5 runs takes a while.
@@ -165,31 +202,34 @@ re-evaluated as each input arrives; without fan-in, such values count as
 
 ## 7. CPU usage
 
-Every run reads each container's cumulative CPU time at three points: just before
-`up`, right before the test, and right after it.
+Every run reads each container's cumulative CPU time right before the test and
+right after it. The same counters are used on both providers, read live:
 
 - **compose**: `usage_usec` in the container's cgroup v2 `cpu.stat`, found from
-  the host through the container's PID (the images have no shell). Needs a cgroup
-  v2 host.
-- **k8s**: `usageCoreNanoSeconds` from every node's kubelet Summary API
-  (`/api/v1/nodes/<node>/proxy/stats/summary`), for the benchmark namespace and the
-  operator's (`operator:` roles). The harness's ClusterRole gets `nodes` get/list
-  and `nodes/proxy` get, so whoever launches it needs those rights too. The kubelet
-  refreshes these counters every ~10-15s, each container at its own time: in the
-  test window every container's delta is taken over its own refresh timestamps,
-  turned into a rate and scaled to the window. The startup window uses the raw
-  counters, so it can miss up to one refresh period of usage.
+  the host through the container's PID (the images have no shell).
+- **k8s**: the same files, read on every node by a DaemonSet the launcher creates
+  in the harness's namespace (`dsddt-bench-cpu`, the harness image running
+  `cpu-agent`, with the host's `/sys/fs/cgroup` mounted read-only). The harness
+  `kubectl exec`s `cpu-read` in each of its pods. Each container's cgroup is found
+  by its container ID, in the benchmark namespace and the operator's (`operator:`
+  roles). The harness's ClusterRole gets `pods/exec` create. Whoever launches it
+  needs that right too, and the right to create a DaemonSet with a `hostPath`
+  volume.
 
-The deltas are reported by role:
-
-- `cpu_startup_*_s`: from `up` until every DT converged, the cost of starting.
-- `cpu_test_*_s`: during the test (left out when the test does nothing after
-  convergence, as `convergence`), with `cpu_test_sut_cores` the average number of
-  cores used.
+Both need a cgroup v2 host. The deltas are reported by role as `cpu_test_*_s`,
+during the test (left out when the test does nothing after convergence, as
+`convergence`), with `cpu_test_sut_cores` the average number of cores used.
+Starting and tearing down the deployment are not measured.
 
 `sut` is the system under test: every role but `external_broker` (on k8s
 `operator` and `broker` include the whole operator namespace, as for memory). A
 failed reading only skips the CPU metrics of that run, with a warning.
+
+The closed-loop tests (`latency throughput`, `latency saturation`) also report how
+busy the machines were: `node_cpu_util_max` (the busiest) and `node_cpu_util_mean`.
+This is busy time over CPUs, from `/proc/stat` (everything but idle and iowait), so
+it includes the harness and the external broker. On compose it covers the host. On
+k8s it covers every node, read by the same DaemonSet.
 
 ## 8. If something goes wrong
 

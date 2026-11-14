@@ -5,11 +5,12 @@
 use anyhow::{Context as _, Result, bail};
 use serde_json::json;
 
-use super::{Context, convergence, latency, memory};
+use super::{Context, convergence, latency, memory, saturation};
 use crate::profile::Profile;
 use crate::report::Report;
 use crate::{
-    ComplexityArgs, ComplexityTest, ConvergenceArgs, MemoryArgs, ScaleArgs, ThroughputArgs,
+    ComplexityArgs, ComplexityTest, ConvergenceArgs, MemoryArgs, SaturationArgs, ScaleArgs,
+    ThroughputArgs,
 };
 
 /// `(label, profile)` of every step, in order.
@@ -51,12 +52,15 @@ pub async fn run(ctx: &Context, args: &ComplexityArgs) -> Result<Report> {
     let steps = steps(ctx, args)?;
     let mut configs = Vec::new();
     let mut parameters = serde_json::Value::Null;
+    // Every level's own parameters: `saturation` reports its result there.
+    let mut step_parameters = Vec::new();
     for (i, (label, profile)) in steps.iter().enumerate() {
         eprintln!("[complexity] {label}: {profile}");
         ctx.set_profile(*profile);
         // A kept deployment would hold what the next level needs.
         ctx.set_keep(ctx.opts.keep && i + 1 == steps.len());
         let report = one(ctx, args).await?;
+        step_parameters.push(report.parameters.clone());
         parameters = report.parameters;
         for mut config in report.configs {
             config.label = format!("{label},{}", config.label);
@@ -69,6 +73,7 @@ pub async fn run(ctx: &Context, args: &ComplexityArgs) -> Result<Report> {
         ComplexityTest::Throughput => "throughput",
         ComplexityTest::Scale => "scale",
         ComplexityTest::Memory => "memory",
+        ComplexityTest::Saturation => "saturation",
     };
     Ok(Report {
         test: format!("complexity {test}"),
@@ -77,8 +82,10 @@ pub async fn run(ctx: &Context, args: &ComplexityArgs) -> Result<Report> {
             "test_parameters": parameters,
             "steps": steps
                 .iter()
-                .map(|(label, p)| json!({
+                .zip(&step_parameters)
+                .map(|((label, p), test_parameters)| json!({
                     "label": label,
+                    "test_parameters": test_parameters,
                     "profile": p.to_string(),
                     "twins_per_group": p.twins_per_group(),
                     "sources_per_group": p.sources_per_group(),
@@ -118,9 +125,24 @@ async fn one(ctx: &Context, args: &ComplexityArgs) -> Result<Report> {
                 ctx,
                 &ScaleArgs {
                     dts: args.dts.clone(),
-                    rate: args.rate,
+                    rate: vec![args.rate],
                     duration: args.duration,
                     grace: args.grace,
+                },
+            )
+            .await
+        }
+        ComplexityTest::Saturation => {
+            saturation::run(
+                ctx,
+                &SaturationArgs {
+                    threshold: args.threshold,
+                    start_dts: args.start_dts,
+                    max_dts: args.max_dts,
+                    precision: args.precision,
+                    duration: args.duration,
+                    warmup: args.warmup,
+                    timeout_ms: args.timeout_ms,
                 },
             )
             .await

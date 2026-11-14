@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use rumqttc::{AsyncClient, Event, MqttOptions, Packet};
 use serde_yaml::Value;
 
-use super::{CpuReading, Endpoints, monolith};
+use super::{Endpoints, monolith};
 use crate::bench::Context as BenchContext;
 use crate::engine::run_checked;
 use crate::profile::Profile;
@@ -209,12 +209,8 @@ impl Compose {
     }
 
     /// Cumulative CPU time of every running container of the project, read live.
-    pub async fn cpu(&self) -> Result<Vec<(String, CpuReading)>> {
-        let usage = self.engine.cpu_usage(&self.container_ids().await?).await?;
-        Ok(usage
-            .into_iter()
-            .map(|(name, seconds)| (name, CpuReading { seconds, at: None }))
-            .collect())
+    pub async fn cpu(&self) -> Result<Vec<(String, f64)>> {
+        self.engine.cpu_usage(&self.container_ids().await?).await
     }
 
     async fn container_ids(&self) -> Result<Vec<String>> {
