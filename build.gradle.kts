@@ -19,3 +19,12 @@ repositories {
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
 }
+subprojects {
+    // Name jars after the full project path (e.g. data-plane-sources-common.jar), as
+    // project names alone can repeat (:data-plane:common and :data-plane:sources:common)
+    // and would clash in the lib/ of installDist.
+    val jarName = path.removePrefix(":").replace(':', '-')
+    tasks.withType<Jar>().configureEach {
+        archiveBaseName = jarName
+    }
+}
