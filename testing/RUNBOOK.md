@@ -91,7 +91,7 @@ kubectl -n k8s-system logs deploy/k8s-controller-manager
 ## 5. The real runs
 
 One at a time (each deploys into `dsddt-bench-<n>`, so they must not overlap).
-Defaults: `--runs 5`, `--converge-timeout 600`.
+Defaults: `--runs 10`, `--converge-timeout 600`.
 
 ```sh
 B="cargo run --release -- --provider k8s"
@@ -142,7 +142,7 @@ old behaviour (no pin, no cordon). Cordoning needs `nodes` patch rights for whoe
 launches.
 
 Tips:
-- Run them inside `tmux`: a run with `--dts 100` × 5 runs takes a while.
+- Run them inside `tmux`: a run with `--dts 100` × 10 runs takes a while.
 - Do the 1000-DT scale last and alone; raise `--converge-timeout` if it times out.
 - Each command saves its own JSON in `bench-out/results/`; copy that folder
   somewhere safe at the end of the day.

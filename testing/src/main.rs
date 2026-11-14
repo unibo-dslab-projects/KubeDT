@@ -64,7 +64,7 @@ pub struct GlobalOpts {
     pub monolith_image: String,
 
     /// Number of repetitions of every configuration.
-    #[arg(long, default_value_t = 5, global = true)]
+    #[arg(long, default_value_t = 10, global = true)]
     pub runs: usize,
 
     /// [compose] Path to the DSDDT repository (used to build `dtc` if `--dtc` is not given).
