@@ -277,3 +277,26 @@ cargo run --release -- --provider compose --architecture monolith memory --dts 1
 ```sh
 cargo run --release -- --provider k8s --architecture monolith latency scale --dts 10,100
 ```
+
+## Native vs JVM data plane
+
+CI builds every data-plane image twice (`containers.yml`): the GraalVM native image DSDDT
+ships (Docker Hub and GHCR, `<sha>`/`latest`) and a plain JVM build (`data-plane/jvm.Dockerfile`,
+Temurin 25 JRE), pushed to GHCR only as `ghcr.io/unibo-dslab-projects/dsddt/kubedt-*:<sha>-jvm`
+(`latest-jvm` on `main`). The `variants` workflow runs the same compose benchmarks with both on
+one hosted runner each and puts the key metrics side by side in the run summary
+(`testing/compare-variants.py`; artifact `variants`).
+
+`dtc` and the operator pick the data-plane images from two environment variables, so the JVM
+builds need no rebuild of either:
+
+```sh
+export DSDDT_IMAGE_REPOSITORY=ghcr.io/unibo-dslab-projects/dsddt/kubedt-
+export DSDDT_IMAGE_TAG=<sha>-jvm
+cargo run --release -- --provider compose --engine docker --runs 1 convergence --dts 1
+# k8s: the same variables on the operator
+kubectl -n k8s-system set env deploy/k8s-controller-manager \
+  DSDDT_IMAGE_REPOSITORY=ghcr.io/unibo-dslab-projects/dsddt/kubedt- DSDDT_IMAGE_TAG=<sha>-jvm
+```
+
+Compare two report folders by hand with `python3 testing/compare-variants.py <native> <jvm>`.
