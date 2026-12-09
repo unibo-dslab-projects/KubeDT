@@ -111,6 +111,10 @@ lint-config: golangci-lint ## Verify golangci-lint linter configuration
 build: manifests generate fmt vet ## Build manager binary.
 	go build -ldflags "$(LDFLAGS)" -o bin/manager cmd/manager/main.go
 
+.PHONY: dtc
+dtc: generate fmt vet ## Build the dtc CLI.
+	go build -ldflags "$(LDFLAGS)" -o bin/dtc ./cmd/dtc
+
 .PHONY: run
 run: manifests generate fmt vet ## Run a controller from your host.
 	go run -ldflags "$(LDFLAGS)" ./cmd/manager/main.go

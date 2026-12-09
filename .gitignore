@@ -7,3 +7,6 @@ build
 
 # Drawio
 .$*.dtmp
+
+# Tools installed by `make tools`
+.tools/
