@@ -2,7 +2,7 @@
 IMG ?= controller:latest
 # Tag of the data plane images used by the control plane: the git tag of the current commit, or latest.
 VERSION ?= $(shell git describe --tags --exact-match 2>/dev/null || echo latest)
-LDFLAGS ?= -X unibo-dslab-projects.github.io/dsddt/common/builder.ImageTag=$(VERSION)
+LDFLAGS ?= -X unibo-dslab-projects.github.io/kubedt/common/builder.ImageTag=$(VERSION)
 
 # Get the currently used golang install path (in GOPATH/bin, unless GOBIN is set)
 ifeq (,$(shell go env GOBIN))

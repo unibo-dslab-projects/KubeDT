@@ -1,14 +1,14 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
-import eu.eutampieri.dsddt.ast.proto.Context
-import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
-import eu.eutampieri.dsddt.common.proto.SourceConfiguration
+import eu.eutampieri.kubedt.ast.proto.Context
+import eu.eutampieri.kubedt.common.proto.DigitalTwinConfiguration
+import eu.eutampieri.kubedt.common.proto.SourceConfiguration
 import java.net.URI
 import kotlin.io.encoding.Base64
 
-private const val CONFIG_ENV_VAR: String = "DSDDT_CONFIG"
-private const val TOPIC_ENV_VAR: String = "DSDDT_TOPIC"
-private const val BROKER_ENV_VAR: String = "DSDDT_BROKER"
+private const val CONFIG_ENV_VAR: String = "KUBEDT_CONFIG"
+private const val TOPIC_ENV_VAR: String = "KUBEDT_TOPIC"
+private const val BROKER_ENV_VAR: String = "KUBEDT_BROKER"
 
 private fun getConfig(): ByteArray {
     val data = System.getenv(CONFIG_ENV_VAR)

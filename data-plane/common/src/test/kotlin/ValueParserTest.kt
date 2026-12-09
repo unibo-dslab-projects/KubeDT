@@ -1,4 +1,4 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
 import kotlin.test.assertEquals
 import kotlin.test.Test

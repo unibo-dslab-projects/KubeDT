@@ -1,4 +1,4 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
 import com.hivemq.client.mqtt.MqttClient
 import com.hivemq.client.mqtt.datatypes.MqttQos

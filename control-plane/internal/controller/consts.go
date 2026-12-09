@@ -1,6 +1,6 @@
 package controller
 
-import dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+import kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 
 const (
 	// typeAvailable represents the status of the reconciliation
@@ -13,5 +13,5 @@ const (
 
 var (
 	jobOwnerKey = ".metadata.controller"
-	apiGVStr    = dsddtv1.GroupVersion.String()
+	apiGVStr    = kubedtv1.GroupVersion.String()
 )

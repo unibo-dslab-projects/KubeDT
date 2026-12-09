@@ -23,17 +23,17 @@ repositories {
 }
 
 application {
-    mainClass = "eu.eutampieri.dsddt.sources.mqtt.MainKt"
+    mainClass = "eu.eutampieri.kubedt.sources.mqtt.MainKt"
 }
 
 /*tasks {
     shadowJar {
         val mapping = mapOf(
-            "eu.eutampieri.dsddt.common" to "common",
-            "eu.eutampieri.dsddt.ast" to "proto.ast",
-            "eu.eutampieri.dsddt.proto" to "proto",
+            "eu.eutampieri.kubedt.common" to "common",
+            "eu.eutampieri.kubedt.ast" to "proto.ast",
+            "eu.eutampieri.kubedt.proto" to "proto",
             )
-        val base = "dsddt."
+        val base = "kubedt."
         for ((pattern, name) in mapping) relocate(pattern, "${base}${name}")
     }
 }*/

@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"k8s.io/utils/ptr"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
-	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
+	protoconfig "unibo-dslab-projects.github.io/kubedt/proto"
 )
 
 func TestSerializeForEnvVar(t *testing.T) {

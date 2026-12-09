@@ -24,7 +24,7 @@ repositories {
 }
 
 application {
-    mainClass = "eu.eutampieri.dsddt.sources.expression.MainKt"
+    mainClass = "eu.eutampieri.kubedt.sources.expression.MainKt"
 }
 
 graalvmNative {

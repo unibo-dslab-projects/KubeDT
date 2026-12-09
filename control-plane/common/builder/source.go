@@ -5,9 +5,9 @@ import (
 
 	batchv1 "k8s.io/api/batch/v1"
 	v1 "k8s.io/api/core/v1"
-	kdtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common"
-	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
+	kdtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common"
+	protoconfig "unibo-dslab-projects.github.io/kubedt/proto"
 )
 
 // ValidateSource checks that a Source carries the connection options its protocol needs: each
@@ -112,9 +112,9 @@ func RenderSource(provider common.ConfigProvider, source *kdtv1.Source) (v1.PodS
 // sourceEnv returns the environment variables injected into every Source container.
 func sourceEnv(provider common.ConfigProvider, source *kdtv1.Source, encodedConfig string) []v1.EnvVar {
 	return []v1.EnvVar{
-		{Name: DSDDT_CONFIG_KEY, Value: encodedConfig},
-		{Name: DSDDT_TOPIC_KEY, Value: sourceBaseTopic(source)},
-		{Name: DSDDT_BROKER_KEY, Value: provider.GetBrokerAddress()},
+		{Name: KUBEDT_CONFIG_KEY, Value: encodedConfig},
+		{Name: KUBEDT_TOPIC_KEY, Value: sourceBaseTopic(source)},
+		{Name: KUBEDT_BROKER_KEY, Value: provider.GetBrokerAddress()},
 	}
 }
 

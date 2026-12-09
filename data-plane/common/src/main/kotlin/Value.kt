@@ -1,4 +1,4 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
 interface Value<T> {
     val value: T

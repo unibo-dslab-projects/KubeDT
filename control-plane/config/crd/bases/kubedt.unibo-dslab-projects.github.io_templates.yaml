@@ -4,9 +4,9 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.19.0
-  name: templates.dsddt.unibo-dslab-projects.github.io
+  name: templates.kubedt.unibo-dslab-projects.github.io
 spec:
-  group: dsddt.unibo-dslab-projects.github.io
+  group: kubedt.unibo-dslab-projects.github.io
   names:
     kind: Template
     listKind: TemplateList

@@ -10,7 +10,7 @@ import (
 	"github.com/ghodss/yaml"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 func walk(base string, provider *StaticProvider) {
@@ -38,10 +38,10 @@ func parseAndSave(filename string, provider *StaticProvider) {
 	if err != nil {
 		fmt.Printf("Skipping %s: %s\n", filename, err)
 	}
-	if meta.APIVersion == "dsddt.unibo-dslab-projects.github.io/v1" {
+	if meta.APIVersion == "kubedt.unibo-dslab-projects.github.io/v1" {
 		switch meta.Kind {
 		case "Template":
-			template := dsddtv1.Template{}
+			template := kubedtv1.Template{}
 			err := yaml.Unmarshal(file, &template)
 			if err != nil {
 				log.Fatal(err)
@@ -49,7 +49,7 @@ func parseAndSave(filename string, provider *StaticProvider) {
 			provider.templates[template.Name] = template
 			break
 		case "Source":
-			source := dsddtv1.Source{}
+			source := kubedtv1.Source{}
 			err := yaml.Unmarshal(file, &source)
 			if err != nil {
 				log.Fatal(err)
@@ -57,7 +57,7 @@ func parseAndSave(filename string, provider *StaticProvider) {
 			provider.sources[source.Name] = source
 			break
 		case "DigitalTwin":
-			digitalTwin := dsddtv1.DigitalTwin{}
+			digitalTwin := kubedtv1.DigitalTwin{}
 			err := yaml.Unmarshal(file, &digitalTwin)
 			if err != nil {
 				log.Fatal(err)
@@ -71,13 +71,13 @@ func parseAndSave(filename string, provider *StaticProvider) {
 }
 
 type StaticProvider struct {
-	digitalTwins map[string]dsddtv1.DigitalTwin
-	templates    map[string]dsddtv1.Template
-	sources      map[string]dsddtv1.Source
-	// sinks map[string]dsddtv1.Sink
+	digitalTwins map[string]kubedtv1.DigitalTwin
+	templates    map[string]kubedtv1.Template
+	sources      map[string]kubedtv1.Source
+	// sinks map[string]kubedtv1.Sink
 }
 
-func (s StaticProvider) GetDigitalTwin(name string) (*dsddtv1.DigitalTwin, error) {
+func (s StaticProvider) GetDigitalTwin(name string) (*kubedtv1.DigitalTwin, error) {
 	if t, ok := s.digitalTwins[name]; ok {
 		return &t, nil
 	}
@@ -85,7 +85,7 @@ func (s StaticProvider) GetDigitalTwin(name string) (*dsddtv1.DigitalTwin, error
 	return nil, fmt.Errorf("digitalTwin not found")
 }
 
-func (s StaticProvider) GetTemplate(name string) (*dsddtv1.Template, error) {
+func (s StaticProvider) GetTemplate(name string) (*kubedtv1.Template, error) {
 	if t, ok := s.templates[name]; ok {
 		return &t, nil
 	}
@@ -93,7 +93,7 @@ func (s StaticProvider) GetTemplate(name string) (*dsddtv1.Template, error) {
 	return nil, fmt.Errorf("template not found")
 }
 
-func (s StaticProvider) GetSource(name string) (*dsddtv1.Source, error) {
+func (s StaticProvider) GetSource(name string) (*kubedtv1.Source, error) {
 	if t, ok := s.sources[name]; ok {
 		return &t, nil
 	}
@@ -111,9 +111,9 @@ func (s StaticProvider) GetBrokerAddress() string {
 
 func CreateStaticProvider() StaticProvider {
 	staticProvider := StaticProvider{
-		digitalTwins: make(map[string]dsddtv1.DigitalTwin),
-		templates:    make(map[string]dsddtv1.Template),
-		sources:      make(map[string]dsddtv1.Source),
+		digitalTwins: make(map[string]kubedtv1.DigitalTwin),
+		templates:    make(map[string]kubedtv1.Template),
+		sources:      make(map[string]kubedtv1.Source),
 	}
 	walk(".", &staticProvider)
 	return staticProvider

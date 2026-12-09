@@ -1,4 +1,4 @@
-//! Generation of the DSDDT custom resources that are fed to `dtc` or `kubectl`.
+//! Generation of the KubeDT custom resources that are fed to `dtc` or `kubectl`.
 //!
 //! `dtc` parses one resource per file, so every resource gets its own file.
 //! What each of the `n` groups contains is described by a [`Profile`].
@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::profile::{MEASURED_PROPERTY, Profile};
 
-const API_VERSION: &str = "dsddt.unibo-dslab-projects.github.io/v1";
+const API_VERSION: &str = "kubedt.unibo-dslab-projects.github.io/v1";
 /// Template of the leaf twins (the only template of the default profile).
 pub const TEMPLATE_NAME: &str = "bench";
 

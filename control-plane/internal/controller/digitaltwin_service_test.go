@@ -16,23 +16,23 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 // createConstantTwin creates a DigitalTwin named name, with a Template holding one constant.
-func createConstantTwin(ctx context.Context, name string) *dsddtv1.DigitalTwin {
-	template := &dsddtv1.Template{
+func createConstantTwin(ctx context.Context, name string) *kubedtv1.DigitalTwin {
+	template := &kubedtv1.Template{
 		ObjectMeta: metav1.ObjectMeta{Name: "tpl-" + name, Namespace: "default"},
-		Spec: dsddtv1.TemplateSpec{Properties: []dsddtv1.TemplateProperties{{
+		Spec: kubedtv1.TemplateSpec{Properties: []kubedtv1.TemplateProperties{{
 			Name:    "answer",
 			Exposed: true,
-			Source:  &dsddtv1.PropertySource{Kind: dsddtv1.SourceExpression, Expression: ptr.To("42"), Type: dsddtv1.IntType},
+			Source:  &kubedtv1.PropertySource{Kind: kubedtv1.SourceExpression, Expression: ptr.To("42"), Type: kubedtv1.IntType},
 		}}},
 	}
 	Expect(k8sClient.Create(ctx, template)).To(Succeed())
-	twin := &dsddtv1.DigitalTwin{
+	twin := &kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
-		Spec:       dsddtv1.DigitalTwinSpec{Template: dsddtv1.TwinTemplate{Name: template.Name}},
+		Spec:       kubedtv1.DigitalTwinSpec{Template: kubedtv1.TwinTemplate{Name: template.Name}},
 	}
 	Expect(k8sClient.Create(ctx, twin)).To(Succeed())
 	DeferCleanup(func() {
@@ -75,7 +75,7 @@ var _ = Describe("DigitalTwin Service", func() {
 
 		Expect(k8sClient.Get(ctx, keyOf(unrelated), unrelated)).To(Succeed())
 		Expect(unrelated.Spec.Selector).To(Equal(map[string]string{"app": "something-else"}))
-		twin := &dsddtv1.DigitalTwin{}
+		twin := &kubedtv1.DigitalTwin{}
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "taken", Namespace: "default"}, twin)).To(Succeed())
 		degraded := meta.FindStatusCondition(twin.Status.Conditions, typeDegraded)
 		Expect(degraded).NotTo(BeNil())
@@ -87,7 +87,7 @@ var _ = Describe("DigitalTwin Service", func() {
 
 		Expect(reconcileTwin(ctx, "1st.twin")).To(Succeed())
 
-		twin := &dsddtv1.DigitalTwin{}
+		twin := &kubedtv1.DigitalTwin{}
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "1st.twin", Namespace: "default"}, twin)).To(Succeed())
 		Expect(twin.Status.ServiceName).NotTo(BeEmpty())
 		Expect(validation.IsDNS1035Label(twin.Status.ServiceName)).To(BeEmpty())
@@ -102,7 +102,7 @@ var _ = Describe("DigitalTwin Service", func() {
 				Namespace: "default",
 				Labels:    map[string]string{"app": "digitaltwin"},
 				OwnerReferences: []metav1.OwnerReference{{
-					APIVersion: dsddtv1.GroupVersion.String(), Kind: "DigitalTwin",
+					APIVersion: kubedtv1.GroupVersion.String(), Kind: "DigitalTwin",
 					Name: twin.Name, UID: twin.UID, Controller: ptr.To(true),
 				}},
 			},

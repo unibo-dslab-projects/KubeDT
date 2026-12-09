@@ -6,8 +6,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common"
 )
 
 // K8sConfigProvider resolves resources by name from the cluster, within a single namespace.
@@ -38,24 +38,24 @@ func (p K8sConfigProvider) key(name string) types.NamespacedName {
 	return types.NamespacedName{Name: name, Namespace: p.namespace}
 }
 
-func (p K8sConfigProvider) GetDigitalTwin(name string) (*dsddtv1.DigitalTwin, error) {
-	var dt dsddtv1.DigitalTwin
+func (p K8sConfigProvider) GetDigitalTwin(name string) (*kubedtv1.DigitalTwin, error) {
+	var dt kubedtv1.DigitalTwin
 	if err := p.client.Get(p.ctx, p.key(name), &dt); err != nil {
 		return nil, err
 	}
 	return &dt, nil
 }
 
-func (p K8sConfigProvider) GetTemplate(name string) (*dsddtv1.Template, error) {
-	var template dsddtv1.Template
+func (p K8sConfigProvider) GetTemplate(name string) (*kubedtv1.Template, error) {
+	var template kubedtv1.Template
 	if err := p.client.Get(p.ctx, p.key(name), &template); err != nil {
 		return nil, err
 	}
 	return &template, nil
 }
 
-func (p K8sConfigProvider) GetSource(name string) (*dsddtv1.Source, error) {
-	var source dsddtv1.Source
+func (p K8sConfigProvider) GetSource(name string) (*kubedtv1.Source, error) {
+	var source kubedtv1.Source
 	if err := p.client.Get(p.ctx, p.key(name), &source); err != nil {
 		return nil, err
 	}

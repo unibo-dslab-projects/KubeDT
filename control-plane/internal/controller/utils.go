@@ -19,7 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 // conflictError reports an object that already exists under the name a resource needs, but is not
@@ -130,7 +130,7 @@ var nonServiceNameChars = regexp.MustCompile(`[^a-z0-9-]+`)
 // is reachable at <twin>.<ns>.svc, when that is a valid Service name (a DNS-1035 label). DigitalTwin
 // names are DNS-1123 subdomains, which may start with a digit or contain dots: those get a valid
 // name derived from the twin's, made unique by a hash of it.
-func serviceNameFor(dt *dsddtv1.DigitalTwin) string {
+func serviceNameFor(dt *kubedtv1.DigitalTwin) string {
 	if len(validation.IsDNS1035Label(dt.Name)) == 0 {
 		return dt.Name
 	}
@@ -145,7 +145,7 @@ func serviceNameFor(dt *dsddtv1.DigitalTwin) string {
 
 // serviceForDigitalTwin returns a ClusterIP Service exposing the DT WebSocket endpoint of the
 // Deployment named component, named by serviceNameFor.
-func serviceForDigitalTwin(dt *dsddtv1.DigitalTwin, component string) *corev1.Service {
+func serviceForDigitalTwin(dt *kubedtv1.DigitalTwin, component string) *corev1.Service {
 	selector := map[string]string{
 		"app":       "digitaltwin",
 		"component": component,

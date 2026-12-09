@@ -73,7 +73,7 @@ const file_type_proto_rawDesc = "" +
 	"\x04Type\x12\a\n" +
 	"\x03INT\x10\x00\x12\t\n" +
 	"\x05FLOAT\x10\x01\x12\b\n" +
-	"\x04BOOL\x10\x02B2Z0unibo-dslab-projects.github.io/dsddt/proto/typesb\beditionsp\xe9\a"
+	"\x04BOOL\x10\x02B2Z0unibo-dslab-projects.github.io/kubedt/proto/typesb\beditionsp\xe9\a"
 
 var file_type_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_type_proto_goTypes = []any{

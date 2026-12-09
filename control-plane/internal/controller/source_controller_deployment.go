@@ -12,12 +12,12 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime"
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
 
-func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source dsddtv1.Source) (controllerruntime.Result, error) {
+func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source kubedtv1.Source) (controllerruntime.Result, error) {
 	desired, err := deploymentForSource(provider, &source)
 	if err != nil {
 		log.Error(err, "Failed to render Source")
@@ -82,7 +82,7 @@ func (r *SourceReconciler) reconcileDeployment(ctx context.Context, req controll
 
 // deploymentForSource builds a Deployment object for a Source.
 // Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or the default digital twin image.
-func deploymentForSource(provider common.ConfigProvider, src *dsddtv1.Source) (*appsv1.Deployment, error) {
+func deploymentForSource(provider common.ConfigProvider, src *kubedtv1.Source) (*appsv1.Deployment, error) {
 	pod, err := builder.RenderSource(provider, src)
 	if err != nil {
 		return nil, err

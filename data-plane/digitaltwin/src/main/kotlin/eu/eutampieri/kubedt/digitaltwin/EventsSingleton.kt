@@ -1,7 +1,7 @@
-package eu.eutampieri.dsddt.digitaltwin
+package eu.eutampieri.kubedt.digitaltwin
 
-import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
-import eu.eutampieri.dsddt.common.proto.Event
+import eu.eutampieri.kubedt.common.proto.DigitalTwinConfiguration
+import eu.eutampieri.kubedt.common.proto.Event
 import kotlinx.coroutines.flow.SharedFlow
 
 object EventsSingleton {

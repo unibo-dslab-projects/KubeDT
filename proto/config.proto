@@ -1,7 +1,7 @@
 edition = "2024";
 package config;
 option go_package = "./proto;proto";
-option java_package = "eu.eutampieri.dsddt.common.proto";
+option java_package = "eu.eutampieri.kubedt.common.proto";
 import "type.proto";
 
 message MqttConnectionOptions {

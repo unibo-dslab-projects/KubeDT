@@ -1,4 +1,4 @@
-//! Deployment on Kubernetes through the DSDDT operator.
+//! Deployment on Kubernetes through the KubeDT operator.
 //!
 //! This runs inside the cluster (see `launcher`), so the Services created by
 //! the operator are reached directly, through the ClusterIPs reported by a
@@ -27,7 +27,7 @@ use crate::report::RunMetrics;
 use crate::stats::describe;
 use crate::{Architecture, GlobalOpts, manifests};
 
-const GROUP: &str = "dsddt.unibo-dslab-projects.github.io";
+const GROUP: &str = "kubedt.unibo-dslab-projects.github.io";
 /// One line per watch event: `<name> <status of the Available condition>`.
 const AVAILABLE_JSONPATH: &str =
     r#"jsonpath={.metadata.name}{" "}{.status.conditions[?(@.type=="Available")].status}{"\n"}"#;
@@ -107,7 +107,7 @@ impl K8s {
             n,
             resources: n * (profile.sources_per_group() + profile.twins_per_group()),
             monolith,
-            namespace: format!("dsddt-bench-{n}"),
+            namespace: format!("kubedt-bench-{n}"),
             manifest,
             broker_manifest,
             external_broker_service: opts.external_broker_service.clone(),
@@ -581,7 +581,7 @@ async fn node_readings(agent_namespace: &str) -> Result<Vec<NodeReading>> {
             agent_namespace,
             pod,
             "--",
-            "/usr/local/bin/dsddt_testing",
+            "/usr/local/bin/kubedt_testing",
             "cpu-read",
         ]))
         .await
@@ -711,16 +711,16 @@ mod tests {
             serde_json::json!([{ "name": "ghcr-pull" }])
         );
         let secret = serde_json::json!({
-            "metadata": { "name": "ghcr-pull", "namespace": "dsddt-bench", "uid": "1", "resourceVersion": "2" },
+            "metadata": { "name": "ghcr-pull", "namespace": "kubedt-bench", "uid": "1", "resourceVersion": "2" },
             "type": "kubernetes.io/dockerconfigjson",
             "data": { ".dockerconfigjson": "e30=" }
         });
         assert_eq!(
-            secret_copy(&secret, "ghcr-pull", "dsddt-bench-1"),
+            secret_copy(&secret, "ghcr-pull", "kubedt-bench-1"),
             serde_json::json!({
                 "apiVersion": "v1",
                 "kind": "Secret",
-                "metadata": { "name": "ghcr-pull", "namespace": "dsddt-bench-1" },
+                "metadata": { "name": "ghcr-pull", "namespace": "kubedt-bench-1" },
                 "type": "kubernetes.io/dockerconfigjson",
                 "data": { ".dockerconfigjson": "e30=" }
             })

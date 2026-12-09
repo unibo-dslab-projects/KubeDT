@@ -1,6 +1,6 @@
-package eu.eutampieri.dsddt.digitaltwin
+package eu.eutampieri.kubedt.digitaltwin
 
-import eu.eutampieri.dsddt.common.proto.Event
+import eu.eutampieri.kubedt.common.proto.Event
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.*
 import io.ktor.server.response.*

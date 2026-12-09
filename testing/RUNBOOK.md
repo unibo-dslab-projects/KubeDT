@@ -1,12 +1,12 @@
 # Running the benchmarks
 
-All commands assume `R=~/progetti/uni/DSDDT`.
+All commands assume `R=~/progetti/uni/KubeDT`.
 
 ## 0. Before you start
 
 - `main` is **10 commits ahead of `origin/main`**, all in `control-plane/`.
   CI has not built an operator image with them, so build it yourself (step 2)
-  or push first and use the CI image (`docker.io/eugeniotampieri/dsddt-operator:<sha>`).
+  or push first and use the CI image (`docker.io/eugeniotampieri/kubedt-operator:<sha>`).
   Data-plane images (`docker.io/eugeniotampieri/kubedt-*:latest`) are unchanged.
 - Pick the cluster and point kubectl at it:
   ```sh
@@ -36,7 +36,7 @@ go build ./...                                        # sanity check
 
 ```sh
 cd $R/control-plane
-IMG=docker.io/eugeniotampieri/dsddt:dev
+IMG=docker.io/eugeniotampieri/kubedt:dev
 make docker-build IMG=$IMG CONTAINER_TOOL=podman
 ```
 
@@ -63,15 +63,15 @@ If an older operator was already running: `make undeploy` first, or at least
 cd $R/testing
 cargo test                                             # quick check
 podman build --build-arg KUBECTL_VERSION=v1.34.1 \
-  -t docker.io/library/dsddt-bench:dev .               # match the cluster's minor version
-podman save docker.io/library/dsddt-bench:dev | sudo k3s ctr images import -   # or kind load / push
+  -t docker.io/library/kubedt-bench:dev .               # match the cluster's minor version
+podman save docker.io/library/kubedt-bench:dev | sudo k3s ctr images import -   # or kind load / push
 ```
 
 If you push it to a registry instead, pass `--agent-image <ref>` to every run below.
 
 ## 4. Smoke test (≈2 min)
 
-Run from `$R/testing`. The local process only starts a Job in `dsddt-bench`,
+Run from `$R/testing`. The local process only starts a Job in `kubedt-bench`,
 streams its logs and saves the report.
 
 ```sh
@@ -83,14 +83,14 @@ Expect a table with `convergence_s` and `cp_*_available_s` metrics, and
 
 If it fails, look at:
 ```sh
-kubectl -n dsddt-bench get pods
-kubectl -n dsddt-bench-1 get pods,sources,templates,digitaltwins
+kubectl -n kubedt-bench get pods
+kubectl -n kubedt-bench-1 get pods,sources,templates,digitaltwins
 kubectl -n k8s-system logs deploy/k8s-controller-manager
 ```
 
 ## 5. The real runs
 
-One at a time (each deploys into `dsddt-bench-<n>`, so they must not overlap).
+One at a time (each deploys into `kubedt-bench-<n>`, so they must not overlap).
 Defaults: `--runs 10`, `--converge-timeout 600`.
 
 ```sh
@@ -164,7 +164,7 @@ Source. `--profile` shapes it, for any test:
 The harness publishes `v` to every Source of the group and expects exactly
 `compose_fanin * (width * v + depth) + compose_depth` on `bdt-<i>`'s `value`, so it
 also checks that the result is right. Every
-expression is one evaluator pod per twin in DSDDT: a group has
+expression is one evaluator pod per twin in KubeDT: a group has
 `compose_fanin * depth + compose_depth` of them, `compose_fanin * width` Sources and
 `compose_fanin + compose_depth` twins (reported as `topology_*` metrics).
 
@@ -208,7 +208,7 @@ right after it. The same counters are used on both providers, read live:
 - **compose**: `usage_usec` in the container's cgroup v2 `cpu.stat`, found from
   the host through the container's PID (the images have no shell).
 - **k8s**: the same files, read on every node by a DaemonSet the launcher creates
-  in the harness's namespace (`dsddt-bench-cpu`, the harness image running
+  in the harness's namespace (`kubedt-bench-cpu`, the harness image running
   `cpu-agent`, with the host's `/sys/fs/cgroup` mounted read-only). The harness
   `kubectl exec`s `cpu-read` in each of its pods. Each container's cgroup is found
   by its container ID, in the benchmark namespace and the operator's (`operator:`
@@ -236,21 +236,21 @@ k8s it covers every node, read by the same DaemonSet.
 - **Ctrl-C once**: the harness finishes the current step, tears down, stops.
   Twice: exits immediately (the Job deletes its namespace on SIGTERM).
 - **"lost track of the benchmark Job"**: the Job is still running. Follow it with
-  `kubectl logs -f job/<name> -n dsddt-bench`; the report is the line starting
-  with `DSDDT_BENCH_REPORT` (copy the JSON after it).
-- **Leftover namespaces** from a crashed run: `kubectl delete ns dsddt-bench-<n>`
+  `kubectl logs -f job/<name> -n kubedt-bench`; the report is the line starting
+  with `KUBEDT_BENCH_REPORT` (copy the JSON after it).
+- **Leftover namespaces** from a crashed run: `kubectl delete ns kubedt-bench-<n>`
   (the next run also cleans up the namespace it needs).
 - **Pod can't start (`ErrImagePull`...)**: the image wasn't imported on the node
   that runs it; re-import, or push and use `--agent-image` / a registry IMG.
 - **DTs never converge**: check that Source/DigitalTwin pods pull
-  `kubectl -n dsddt-bench-<n> describe pod <pod>`, and the operator logs.
+  `kubectl -n kubedt-bench-<n> describe pod <pod>`, and the operator logs.
 
 ## Alternative: compose provider (no cluster)
 
-From `$R/testing` (note `--dsddt ..`: the default `../DSDDT` is wrong from here):
+From `$R/testing` (note `--kubedt ..`: the default `../KubeDT` is wrong from here):
 
 ```sh
-cargo run --release -- --provider compose --dsddt .. --runs 1 convergence --dts 1
+cargo run --release -- --provider compose --kubedt .. --runs 1 convergence --dts 1
 ```
 
 It builds `dtc` in a `golang` container on first use and uses podman by default
@@ -259,11 +259,11 @@ It builds `dtc` in a `golang` container on first use and uses podman by default
 ## Baseline: the monolith
 
 `--architecture monolith` runs the same workload against `baseline/monolith`
-(same topology, same metrics), so the reports can be compared with the DSDDT ones.
+(same topology, same metrics), so the reports can be compared with the KubeDT ones.
 
 **compose provider**: the monolith runs as a container from `--monolith-image`
-(default `ghcr.io/unibo-dslab-projects/dsddt/kubedt-monolith:latest`, built by CI and pushed to GHCR only; to use a local build, pass `--monolith-image` and and
-pass `--no-pull`). DT `i` is on `--host-port-base + i`, as with DSDDT.
+(default `ghcr.io/unibo-dslab-projects/kubedt/kubedt-monolith:latest`, built by CI and pushed to GHCR only; to use a local build, pass `--monolith-image` and and
+pass `--no-pull`). DT `i` is on `--host-port-base + i`, as with KubeDT.
 
 ```sh
 cd testing
@@ -279,8 +279,8 @@ The GHCR image is private: create a pull secret in the harness's namespace and n
 with its `GITHUB_TOKEN`). On compose, `docker login ghcr.io` first.
 
 ```sh
-kubectl create namespace dsddt-bench
-kubectl -n dsddt-bench create secret docker-registry ghcr-pull --docker-server=ghcr.io \
+kubectl create namespace kubedt-bench
+kubectl -n kubedt-bench create secret docker-registry ghcr-pull --docker-server=ghcr.io \
   --docker-username=<github user> --docker-password=<token with read:packages>
 cargo run --release -- --provider k8s --architecture monolith --image-pull-secret ghcr-pull latency scale --dts 10,100
 ```
@@ -291,9 +291,9 @@ cargo run --release -- --provider k8s --architecture monolith latency scale --dt
 
 ## Native vs JVM data plane
 
-CI builds every data-plane image twice (`containers.yml`): the GraalVM native image DSDDT
+CI builds every data-plane image twice (`containers.yml`): the GraalVM native image KubeDT
 ships (Docker Hub and GHCR, `<sha>`/`latest`) and a plain JVM build (`data-plane/jvm.Dockerfile`,
-Temurin 25 JRE), pushed to GHCR only as `ghcr.io/unibo-dslab-projects/dsddt/kubedt-*:<sha>-jvm`
+Temurin 25 JRE), pushed to GHCR only as `ghcr.io/unibo-dslab-projects/kubedt/kubedt-*:<sha>-jvm`
 (`latest-jvm` on `main`). The `variants` workflow runs the same compose benchmarks with both on
 one hosted runner each and puts the key metrics side by side in the run summary
 (`testing/compare-variants.py`; artifact `variants`).
@@ -302,12 +302,12 @@ one hosted runner each and puts the key metrics side by side in the run summary
 builds need no rebuild of either:
 
 ```sh
-export DSDDT_IMAGE_REPOSITORY=ghcr.io/unibo-dslab-projects/dsddt/kubedt-
-export DSDDT_IMAGE_TAG=<sha>-jvm
+export KUBEDT_IMAGE_REPOSITORY=ghcr.io/unibo-dslab-projects/kubedt/kubedt-
+export KUBEDT_IMAGE_TAG=<sha>-jvm
 cargo run --release -- --provider compose --engine docker --runs 1 convergence --dts 1
 # k8s: the same variables on the operator
 kubectl -n k8s-system set env deploy/k8s-controller-manager \
-  DSDDT_IMAGE_REPOSITORY=ghcr.io/unibo-dslab-projects/dsddt/kubedt- DSDDT_IMAGE_TAG=<sha>-jvm
+  KUBEDT_IMAGE_REPOSITORY=ghcr.io/unibo-dslab-projects/kubedt/kubedt- KUBEDT_IMAGE_TAG=<sha>-jvm
 ```
 
 Compare two report folders by hand with `python3 testing/compare-variants.py <native> <jvm>`.

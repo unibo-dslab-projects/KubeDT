@@ -13,7 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 var _ = Describe("Source protocol switch", func() {
@@ -28,13 +28,13 @@ var _ = Describe("Source protocol switch", func() {
 			return !errors.IsNotFound(err)
 		}
 
-		source := &dsddtv1.Source{
+		source := &kubedtv1.Source{
 			ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
-			Spec: dsddtv1.SourceSpec{
-				Protocol: dsddtv1.ProtocolMQTT,
-				ConnectionOptions: dsddtv1.ConnectionOptions{
+			Spec: kubedtv1.SourceSpec{
+				Protocol: kubedtv1.ProtocolMQTT,
+				ConnectionOptions: kubedtv1.ConnectionOptions{
 					Host:        "mqtt://example.com",
-					MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "test"},
+					MqttOptions: &kubedtv1.MqttConnectionOptions{Topic: "test"},
 				},
 			},
 		}
@@ -59,11 +59,11 @@ var _ = Describe("Source protocol switch", func() {
 
 		By("Switching to a batch protocol")
 		Expect(k8sClient.Get(ctx, key, source)).To(Succeed())
-		source.Spec.Protocol = dsddtv1.ProtocolHTTPPolling
-		source.Spec.ConnectionOptions = dsddtv1.ConnectionOptions{
+		source.Spec.Protocol = kubedtv1.ProtocolHTTPPolling
+		source.Spec.ConnectionOptions = kubedtv1.ConnectionOptions{
 			Host:               "https://example.com/value",
-			HttpPollingOptions: &dsddtv1.HttpPollingConnectionOptions{},
-			JobSpec:            &dsddtv1.CronJobSpec{Schedule: "*/5 * * * *"},
+			HttpPollingOptions: &kubedtv1.HttpPollingConnectionOptions{},
+			JobSpec:            &kubedtv1.CronJobSpec{Schedule: "*/5 * * * *"},
 		}
 		Expect(k8sClient.Update(ctx, source)).To(Succeed())
 		reconcileSource()
@@ -72,10 +72,10 @@ var _ = Describe("Source protocol switch", func() {
 
 		By("Switching back to a streaming protocol")
 		Expect(k8sClient.Get(ctx, key, source)).To(Succeed())
-		source.Spec.Protocol = dsddtv1.ProtocolMQTT
-		source.Spec.ConnectionOptions = dsddtv1.ConnectionOptions{
+		source.Spec.Protocol = kubedtv1.ProtocolMQTT
+		source.Spec.ConnectionOptions = kubedtv1.ConnectionOptions{
 			Host:        "mqtt://example.com",
-			MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "test"},
+			MqttOptions: &kubedtv1.MqttConnectionOptions{Topic: "test"},
 		}
 		Expect(k8sClient.Update(ctx, source)).To(Succeed())
 		reconcileSource()

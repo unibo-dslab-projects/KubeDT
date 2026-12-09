@@ -4,8 +4,8 @@ import (
 	"errors"
 
 	"github.com/antlr4-go/antlr/v4"
-	"unibo-dslab-projects.github.io/dsddt/expressions"
-	"unibo-dslab-projects.github.io/dsddt/proto"
+	"unibo-dslab-projects.github.io/kubedt/expressions"
+	"unibo-dslab-projects.github.io/kubedt/proto"
 )
 
 type LoggingErrorListener struct {

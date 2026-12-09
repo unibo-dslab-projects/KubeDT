@@ -14,8 +14,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
 
 var _ = Describe("DigitalTwin dependency watches", func() {
@@ -47,7 +47,7 @@ var _ = Describe("DigitalTwin dependency watches", func() {
 
 		By("Waiting until the twin has settled, so no reconcile triggered by the twin itself is pending")
 		resourceVersion := func() string {
-			current := &dsddtv1.DigitalTwin{}
+			current := &kubedtv1.DigitalTwin{}
 			Expect(k8sClient.Get(ctx, types.NamespacedName{Name: twin.Name, Namespace: "default"}, current)).To(Succeed())
 			return current.ResourceVersion
 		}
@@ -58,12 +58,12 @@ var _ = Describe("DigitalTwin dependency watches", func() {
 		}, 20*time.Second).Should(BeTrue())
 
 		By("Adding a property to the Template of a twin that has already been rendered")
-		template := &dsddtv1.Template{}
+		template := &kubedtv1.Template{}
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Name: "tpl-watched", Namespace: "default"}, template)).To(Succeed())
-		template.Spec.Properties = append(template.Spec.Properties, dsddtv1.TemplateProperties{
+		template.Spec.Properties = append(template.Spec.Properties, kubedtv1.TemplateProperties{
 			Name:    "double",
 			Exposed: true,
-			Source:  &dsddtv1.PropertySource{Kind: dsddtv1.SourceExpression, Expression: ptr.To("{{answer}} * 2"), Type: dsddtv1.IntType},
+			Source:  &kubedtv1.PropertySource{Kind: kubedtv1.SourceExpression, Expression: ptr.To("{{answer}} * 2"), Type: kubedtv1.IntType},
 		})
 		Expect(k8sClient.Update(ctx, template)).To(Succeed())
 

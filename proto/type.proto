@@ -1,7 +1,7 @@
 edition = "2024";
 package type;
 option go_package = "./proto;proto";
-option java_package = "eu.eutampieri.dsddt.ast.proto";
+option java_package = "eu.eutampieri.kubedt.ast.proto";
 
 enum Type {
   INT = 0;

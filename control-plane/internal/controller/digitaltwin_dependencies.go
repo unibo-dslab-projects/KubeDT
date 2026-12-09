@@ -8,7 +8,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 // Field indexes on DigitalTwins, used to find the twins a changed object affects: a twin is
@@ -24,20 +24,20 @@ const (
 // twinIndexes are the field indexes used by the dependency watches.
 var twinIndexes = map[string]client.IndexerFunc{
 	twinTemplateKey: func(o client.Object) []string {
-		return []string{o.(*dsddtv1.DigitalTwin).Spec.Template.Name}
+		return []string{o.(*kubedtv1.DigitalTwin).Spec.Template.Name}
 	},
 	twinSourcesKey: func(o client.Object) []string {
-		return referencedSources(o.(*dsddtv1.DigitalTwin))
+		return referencedSources(o.(*kubedtv1.DigitalTwin))
 	},
 	twinIncludesKey: func(o client.Object) []string {
-		return o.(*dsddtv1.DigitalTwin).Spec.Includes
+		return o.(*kubedtv1.DigitalTwin).Spec.Includes
 	},
 }
 
 // indexTwinDependencies registers twinIndexes.
 func indexTwinDependencies(ctx context.Context, indexer client.FieldIndexer) error {
 	for key, index := range twinIndexes {
-		if err := indexer.IndexField(ctx, &dsddtv1.DigitalTwin{}, key, index); err != nil {
+		if err := indexer.IndexField(ctx, &kubedtv1.DigitalTwin{}, key, index); err != nil {
 			return err
 		}
 	}
@@ -46,7 +46,7 @@ func indexTwinDependencies(ctx context.Context, indexer client.FieldIndexer) err
 
 // referencedSources returns the names of the Sources filling the twin's slots: '<source>' or
 // '<source>/<measure>', as opposed to 'includes/<twin>.<property>'.
-func referencedSources(twin *dsddtv1.DigitalTwin) []string {
+func referencedSources(twin *kubedtv1.DigitalTwin) []string {
 	var sources []string
 	for _, identifier := range twin.Spec.Template.With {
 		if name, _, _ := strings.Cut(identifier, "/"); name != "" && name != "includes" {
@@ -60,7 +60,7 @@ func referencedSources(twin *dsddtv1.DigitalTwin) []string {
 // index key contains the object's name.
 func twinsBy(c client.Client, key string) func(context.Context, client.Object) []reconcile.Request {
 	return func(ctx context.Context, o client.Object) []reconcile.Request {
-		var twins dsddtv1.DigitalTwinList
+		var twins kubedtv1.DigitalTwinList
 		if err := c.List(ctx, &twins, client.InNamespace(o.GetNamespace()), client.MatchingFields{key: o.GetName()}); err != nil {
 			ctrl.LoggerFrom(ctx).Error(err, "Failed to list the DigitalTwins affected by a change", "object", o.GetName())
 			return nil

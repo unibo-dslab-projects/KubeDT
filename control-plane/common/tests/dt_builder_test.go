@@ -9,19 +9,19 @@ import (
 	"github.com/google/go-cmp/cmp"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
 
-var basicTemplate = dsddtv1.Template{
-	Spec: dsddtv1.TemplateSpec{
-		Properties: []dsddtv1.TemplateProperties{
-			dsddtv1.TemplateProperties{
+var basicTemplate = kubedtv1.Template{
+	Spec: kubedtv1.TemplateSpec{
+		Properties: []kubedtv1.TemplateProperties{
+			kubedtv1.TemplateProperties{
 				Name:    "speed",
 				Exposed: true,
-				Source: &dsddtv1.PropertySource{
-					Kind: dsddtv1.SourceSlot,
-					Type: dsddtv1.FloatType,
+				Source: &kubedtv1.PropertySource{
+					Kind: kubedtv1.SourceSlot,
+					Type: kubedtv1.FloatType,
 				},
 			},
 		},
@@ -30,11 +30,11 @@ var basicTemplate = dsddtv1.Template{
 
 func TestUnfilledSlotErrors(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
@@ -44,12 +44,12 @@ func TestUnfilledSlotErrors(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{},
 			},
@@ -65,11 +65,11 @@ func TestUnfilledSlotErrors(t *testing.T) {
 
 func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
@@ -79,12 +79,12 @@ func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "example/speed",
@@ -103,20 +103,20 @@ func TestUnknownSourcePropertyReferencingCausesError(t *testing.T) {
 
 func TestUnknownSourceReferenced(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{},
+		sources: map[string]kubedtv1.Source{},
 	}
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "example/speed",
@@ -134,20 +134,20 @@ func TestUnknownSourceReferenced(t *testing.T) {
 
 func TestSimpleDigitalTwin(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "m/s",
-							Type: dsddtv1.FloatType,
+							Type: kubedtv1.FloatType,
 						},
 					},
 				},
@@ -157,12 +157,12 @@ func TestSimpleDigitalTwin(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "example/speed",
@@ -180,11 +180,11 @@ func TestSimpleDigitalTwin(t *testing.T) {
 					Image: builder.KubeDtImage("digitaltwin"),
 					Env: []v1.EnvVar{
 						{
-							Name:  builder.DSDDT_CONFIG_KEY,
+							Name:  builder.KUBEDT_CONFIG_KEY,
 							Value: "ChcKBXNwZWVkEg4vZXhhbXBsZS9zcGVlZA==",
 						},
 						{
-							Name:  builder.DSDDT_BROKER_KEY,
+							Name:  builder.KUBEDT_BROKER_KEY,
 							Value: "vernemq:1883",
 						},
 					},
@@ -206,20 +206,20 @@ func TestSimpleDigitalTwin(t *testing.T) {
 
 func TestSourceTypeMismatch(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "m/s",
-							Type: dsddtv1.IntType,
+							Type: kubedtv1.IntType,
 						},
 					},
 				},
@@ -229,12 +229,12 @@ func TestSourceTypeMismatch(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "example/speed",
@@ -252,20 +252,20 @@ func TestSourceTypeMismatch(t *testing.T) {
 
 func TestInvalidSourceIdentifier(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{},
+		sources: map[string]kubedtv1.Source{},
 	}
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "example/speed/fail",
@@ -283,23 +283,23 @@ func TestInvalidSourceIdentifier(t *testing.T) {
 
 func TestUnknownDTIncluded(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{},
+		sources: map[string]kubedtv1.Source{},
 	}
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
+		Spec: kubedtv1.DigitalTwinSpec{
 			Includes: []string{
 				"other",
 			},
-			Template: dsddtv1.TwinTemplate{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "includes/other.speed",
@@ -318,20 +318,20 @@ func TestUnknownDTIncluded(t *testing.T) {
 // TODO: forbid also a -> b -> a
 func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{},
-		digitalTwins: map[string]dsddtv1.DigitalTwin{
-			"other": dsddtv1.DigitalTwin{
+		sources: map[string]kubedtv1.Source{},
+		digitalTwins: map[string]kubedtv1.DigitalTwin{
+			"other": kubedtv1.DigitalTwin{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "other",
 				},
-				Spec: dsddtv1.DigitalTwinSpec{
+				Spec: kubedtv1.DigitalTwinSpec{
 					Includes: []string{
 						"other",
 					},
-					Template: dsddtv1.TwinTemplate{
+					Template: kubedtv1.TwinTemplate{
 						Name: "basic",
 						With: map[string]string{
 							"speed": "example/speed",
@@ -352,32 +352,32 @@ func TestInclusionLoopForbiddenDirectLoop(t *testing.T) {
 
 func TestReferencedButNotIncludedDT(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "m/s",
-							Type: dsddtv1.FloatType,
+							Type: kubedtv1.FloatType,
 						},
 					},
 				},
 			},
 		},
-		digitalTwins: map[string]dsddtv1.DigitalTwin{
-			"other": dsddtv1.DigitalTwin{
+		digitalTwins: map[string]kubedtv1.DigitalTwin{
+			"other": kubedtv1.DigitalTwin{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "other",
 				},
-				Spec: dsddtv1.DigitalTwinSpec{
-					Template: dsddtv1.TwinTemplate{
+				Spec: kubedtv1.DigitalTwinSpec{
+					Template: kubedtv1.TwinTemplate{
 						Name: "basic",
 						With: map[string]string{
 							"speed": "example/speed",
@@ -390,15 +390,15 @@ func TestReferencedButNotIncludedDT(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
+		Spec: kubedtv1.DigitalTwinSpec{
 			Includes: []string{
 				"other",
 			},
-			Template: dsddtv1.TwinTemplate{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "includes/others.speed",
@@ -416,32 +416,32 @@ func TestReferencedButNotIncludedDT(t *testing.T) {
 
 func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "m/s",
-							Type: dsddtv1.FloatType,
+							Type: kubedtv1.FloatType,
 						},
 					},
 				},
 			},
 		},
-		digitalTwins: map[string]dsddtv1.DigitalTwin{
-			"other": dsddtv1.DigitalTwin{
+		digitalTwins: map[string]kubedtv1.DigitalTwin{
+			"other": kubedtv1.DigitalTwin{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "other",
 				},
-				Spec: dsddtv1.DigitalTwinSpec{
-					Template: dsddtv1.TwinTemplate{
+				Spec: kubedtv1.DigitalTwinSpec{
+					Template: kubedtv1.TwinTemplate{
 						Name: "basic",
 						With: map[string]string{
 							"speed": "example/speed",
@@ -454,15 +454,15 @@ func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
+		Spec: kubedtv1.DigitalTwinSpec{
 			Includes: []string{
 				"other",
 			},
-			Template: dsddtv1.TwinTemplate{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "includes/other.current_speed",
@@ -480,46 +480,46 @@ func TestReferencedDTDoesNotExposeMeasure(t *testing.T) {
 
 func TestReferencedDTTypeMismatch(t *testing.T) {
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
+		templates: map[string]kubedtv1.Template{
 			"basic": basicTemplate,
-			"other": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
+			"other": kubedtv1.Template{
+				Spec: kubedtv1.TemplateSpec{
+					Properties: []kubedtv1.TemplateProperties{
+						kubedtv1.TemplateProperties{
 							Name:    "speed_kmh",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.IntType,
+							Source: &kubedtv1.PropertySource{
+								Kind: kubedtv1.SourceSlot,
+								Type: kubedtv1.IntType,
 							},
 						},
 					},
 				},
 			},
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "km/h",
-							Type: dsddtv1.IntType,
+							Type: kubedtv1.IntType,
 						},
 					},
 				},
 			},
 		},
-		digitalTwins: map[string]dsddtv1.DigitalTwin{
-			"other": dsddtv1.DigitalTwin{
+		digitalTwins: map[string]kubedtv1.DigitalTwin{
+			"other": kubedtv1.DigitalTwin{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "other",
 				},
-				Spec: dsddtv1.DigitalTwinSpec{
-					Template: dsddtv1.TwinTemplate{
+				Spec: kubedtv1.DigitalTwinSpec{
+					Template: kubedtv1.TwinTemplate{
 						Name: "other",
 						With: map[string]string{
 							"speed_kmh": "example/speed",
@@ -532,15 +532,15 @@ func TestReferencedDTTypeMismatch(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
+		Spec: kubedtv1.DigitalTwinSpec{
 			Includes: []string{
 				"other",
 			},
-			Template: dsddtv1.TwinTemplate{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed": "includes/other.speed_kmh",
@@ -560,42 +560,42 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 	expression := "{{speed_kmh}} > 50"
 
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
+		templates: map[string]kubedtv1.Template{
+			"basic": kubedtv1.Template{
+				Spec: kubedtv1.TemplateSpec{
+					Properties: []kubedtv1.TemplateProperties{
+						kubedtv1.TemplateProperties{
 							Name:    "speed_kmh",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.IntType,
+							Source: &kubedtv1.PropertySource{
+								Kind: kubedtv1.SourceSlot,
+								Type: kubedtv1.IntType,
 							},
 						},
-						dsddtv1.TemplateProperties{
+						kubedtv1.TemplateProperties{
 							Name:    "speed_over_limit",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind:       dsddtv1.SourceExpression,
+							Source: &kubedtv1.PropertySource{
+								Kind:       kubedtv1.SourceExpression,
 								Expression: &expression,
-								Type:       dsddtv1.IntType,
+								Type:       kubedtv1.IntType,
 							},
 						},
 					},
 				},
 			},
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "km/h",
-							Type: dsddtv1.IntType,
+							Type: kubedtv1.IntType,
 						},
 					},
 				},
@@ -605,12 +605,12 @@ func TestDeclaredActualExpressionTypeMismatch(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed_kmh": "example/speed",
@@ -630,16 +630,16 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 	image := "docker.io/eugeniotampieri/kubedt-digitaltwin:latest"
 
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
+		templates: map[string]kubedtv1.Template{
+			"basic": kubedtv1.Template{
+				Spec: kubedtv1.TemplateSpec{
+					Properties: []kubedtv1.TemplateProperties{
+						kubedtv1.TemplateProperties{
 							Name:    "speed",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind:  dsddtv1.SourceExternalLogic,
-								Type:  dsddtv1.FloatType,
+							Source: &kubedtv1.PropertySource{
+								Kind:  kubedtv1.SourceExternalLogic,
+								Type:  kubedtv1.FloatType,
 								Image: &image,
 							},
 						},
@@ -651,12 +651,12 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 			},
 		},
@@ -674,15 +674,15 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 		Image: image,
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name:  builder.DSDDT_TOPIC_KEY,
+				Name:  builder.KUBEDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed", dtName),
 			},
 			v1.EnvVar{
-				Name:  builder.DSDDT_CONFIG_KEY,
+				Name:  builder.KUBEDT_CONFIG_KEY,
 				Value: "TODO",
 			},
 			v1.EnvVar{
-				Name:  builder.DSDDT_BROKER_KEY,
+				Name:  builder.KUBEDT_BROKER_KEY,
 				Value: "vernemq:1883",
 			},
 		},
@@ -699,42 +699,42 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 	expression := "{{speed_kmh}} > 50"
 	mockProvider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{
-			"basic": dsddtv1.Template{
-				Spec: dsddtv1.TemplateSpec{
-					Properties: []dsddtv1.TemplateProperties{
-						dsddtv1.TemplateProperties{
+		templates: map[string]kubedtv1.Template{
+			"basic": kubedtv1.Template{
+				Spec: kubedtv1.TemplateSpec{
+					Properties: []kubedtv1.TemplateProperties{
+						kubedtv1.TemplateProperties{
 							Name:    "speed_kmh",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind: dsddtv1.SourceSlot,
-								Type: dsddtv1.IntType,
+							Source: &kubedtv1.PropertySource{
+								Kind: kubedtv1.SourceSlot,
+								Type: kubedtv1.IntType,
 							},
 						},
-						dsddtv1.TemplateProperties{
+						kubedtv1.TemplateProperties{
 							Name:    "speed_over_limit",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind:       dsddtv1.SourceExpression,
+							Source: &kubedtv1.PropertySource{
+								Kind:       kubedtv1.SourceExpression,
 								Expression: &expression,
-								Type:       dsddtv1.BooleanType,
+								Type:       kubedtv1.BooleanType,
 							},
 						},
 					},
 				},
 			},
 		},
-		sources: map[string]dsddtv1.Source{
-			"example": dsddtv1.Source{
+		sources: map[string]kubedtv1.Source{
+			"example": kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "example",
 				},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{
-						dsddtv1.ProvidedMeasure{
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{
+						kubedtv1.ProvidedMeasure{
 							Name: "speed",
 							Unit: "km/h",
-							Type: dsddtv1.IntType,
+							Type: kubedtv1.IntType,
 						},
 					},
 				},
@@ -744,12 +744,12 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 
 	dtName := "example-dt"
 
-	twin := dsddtv1.DigitalTwin{
+	twin := kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: dtName,
 		},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{
 					"speed_kmh": "example/speed",
@@ -770,15 +770,15 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		Image: builder.KubeDtImage("application"),
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name:  builder.DSDDT_CONFIG_KEY,
+				Name:  builder.KUBEDT_CONFIG_KEY,
 				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDISGwoJc3BlZWRfa21oEg4vZXhhbXBsZS9zcGVlZA==",
 			},
 			v1.EnvVar{
-				Name:  builder.DSDDT_TOPIC_KEY,
+				Name:  builder.KUBEDT_TOPIC_KEY,
 				Value: fmt.Sprintf("/%s/computed/speed_over_limit", dtName),
 			},
 			v1.EnvVar{
-				Name:  builder.DSDDT_BROKER_KEY,
+				Name:  builder.KUBEDT_BROKER_KEY,
 				Value: "vernemq:1883",
 			},
 		},
@@ -793,12 +793,12 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 }
 
 // includingTwin is a twin with the basic template, filled from the "example" Source, that includes others.
-func includingTwin(name string, includes ...string) dsddtv1.DigitalTwin {
-	return dsddtv1.DigitalTwin{
+func includingTwin(name string, includes ...string) kubedtv1.DigitalTwin {
+	return kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
-		Spec: dsddtv1.DigitalTwinSpec{
+		Spec: kubedtv1.DigitalTwinSpec{
 			Includes: includes,
-			Template: dsddtv1.TwinTemplate{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{"speed": "example/speed"},
 			},
@@ -806,18 +806,18 @@ func includingTwin(name string, includes ...string) dsddtv1.DigitalTwin {
 	}
 }
 
-func inclusionProvider(twins ...dsddtv1.DigitalTwin) MockConfigProvider {
+func inclusionProvider(twins ...kubedtv1.DigitalTwin) MockConfigProvider {
 	provider := MockConfigProvider{
-		templates: map[string]dsddtv1.Template{"basic": basicTemplate},
-		sources: map[string]dsddtv1.Source{
+		templates: map[string]kubedtv1.Template{"basic": basicTemplate},
+		sources: map[string]kubedtv1.Source{
 			"example": {
 				ObjectMeta: metav1.ObjectMeta{Name: "example"},
-				Spec: dsddtv1.SourceSpec{
-					Provides: []dsddtv1.ProvidedMeasure{{Name: "speed", Unit: "m/s", Type: dsddtv1.FloatType}},
+				Spec: kubedtv1.SourceSpec{
+					Provides: []kubedtv1.ProvidedMeasure{{Name: "speed", Unit: "m/s", Type: kubedtv1.FloatType}},
 				},
 			},
 		},
-		digitalTwins: map[string]dsddtv1.DigitalTwin{},
+		digitalTwins: map[string]kubedtv1.DigitalTwin{},
 	}
 	for _, twin := range twins {
 		provider.digitalTwins[twin.Name] = twin
@@ -875,11 +875,11 @@ func TestSharedInclusionIsNotALoop(t *testing.T) {
 }
 
 // slotTwin is a twin with the basic template whose "speed" slot is filled by identifier.
-func slotTwin(identifier string) dsddtv1.DigitalTwin {
-	return dsddtv1.DigitalTwin{
+func slotTwin(identifier string) kubedtv1.DigitalTwin {
+	return kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{Name: "slot-dt"},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{
 				Name: "basic",
 				With: map[string]string{"speed": identifier},
 			},
@@ -916,7 +916,7 @@ func TestBareSourceWithOneMeasureUsesIt(t *testing.T) {
 func TestBareSourceWithSeveralMeasuresIsAmbiguous(t *testing.T) {
 	provider := inclusionProvider()
 	source := provider.sources["example"]
-	source.Spec.Provides = append(source.Spec.Provides, dsddtv1.ProvidedMeasure{Name: "rpm", Type: dsddtv1.FloatType})
+	source.Spec.Provides = append(source.Spec.Provides, kubedtv1.ProvidedMeasure{Name: "rpm", Type: kubedtv1.FloatType})
 	provider.sources["example"] = source
 
 	_, err := builder.RenderDigitalTwin(&provider, slotTwin("example"))
@@ -936,10 +936,10 @@ func TestIncludedTwinNameMayContainDots(t *testing.T) {
 
 func TestPropertyWithoutSourceIsAnError(t *testing.T) {
 	provider := inclusionProvider()
-	provider.templates["basic"] = dsddtv1.Template{
+	provider.templates["basic"] = kubedtv1.Template{
 		ObjectMeta: metav1.ObjectMeta{Name: "basic"},
-		Spec: dsddtv1.TemplateSpec{
-			Properties: []dsddtv1.TemplateProperties{{Name: "speed", Exposed: true}},
+		Spec: kubedtv1.TemplateSpec{
+			Properties: []kubedtv1.TemplateProperties{{Name: "speed", Exposed: true}},
 		},
 	}
 
@@ -951,38 +951,38 @@ func TestPropertyWithoutSourceIsAnError(t *testing.T) {
 
 // stringProvider has a Source "state" providing a String measure, and a Template "labelled" with a
 // String slot "state" plus, if expression is not empty, an Expression property "derived" of type typ.
-func stringProvider(expression string, typ dsddtv1.ValueType) MockConfigProvider {
+func stringProvider(expression string, typ kubedtv1.ValueType) MockConfigProvider {
 	provider := inclusionProvider()
-	provider.sources["state"] = dsddtv1.Source{
+	provider.sources["state"] = kubedtv1.Source{
 		ObjectMeta: metav1.ObjectMeta{Name: "state"},
-		Spec: dsddtv1.SourceSpec{
-			Provides: []dsddtv1.ProvidedMeasure{{Name: "state", Type: dsddtv1.StringType}},
+		Spec: kubedtv1.SourceSpec{
+			Provides: []kubedtv1.ProvidedMeasure{{Name: "state", Type: kubedtv1.StringType}},
 		},
 	}
-	properties := []dsddtv1.TemplateProperties{{
+	properties := []kubedtv1.TemplateProperties{{
 		Name:    "state",
 		Exposed: true,
-		Source:  &dsddtv1.PropertySource{Kind: dsddtv1.SourceSlot, Type: dsddtv1.StringType},
+		Source:  &kubedtv1.PropertySource{Kind: kubedtv1.SourceSlot, Type: kubedtv1.StringType},
 	}}
 	if expression != "" {
-		properties = append(properties, dsddtv1.TemplateProperties{
+		properties = append(properties, kubedtv1.TemplateProperties{
 			Name:    "derived",
 			Exposed: true,
-			Source:  &dsddtv1.PropertySource{Kind: dsddtv1.SourceExpression, Expression: &expression, Type: typ},
+			Source:  &kubedtv1.PropertySource{Kind: kubedtv1.SourceExpression, Expression: &expression, Type: typ},
 		})
 	}
-	provider.templates["labelled"] = dsddtv1.Template{
+	provider.templates["labelled"] = kubedtv1.Template{
 		ObjectMeta: metav1.ObjectMeta{Name: "labelled"},
-		Spec:       dsddtv1.TemplateSpec{Properties: properties},
+		Spec:       kubedtv1.TemplateSpec{Properties: properties},
 	}
 	return provider
 }
 
-func stringTwin() dsddtv1.DigitalTwin {
-	return dsddtv1.DigitalTwin{
+func stringTwin() kubedtv1.DigitalTwin {
+	return kubedtv1.DigitalTwin{
 		ObjectMeta: metav1.ObjectMeta{Name: "string-dt"},
-		Spec: dsddtv1.DigitalTwinSpec{
-			Template: dsddtv1.TwinTemplate{Name: "labelled", With: map[string]string{"state": "state/state"}},
+		Spec: kubedtv1.DigitalTwinSpec{
+			Template: kubedtv1.TwinTemplate{Name: "labelled", With: map[string]string{"state": "state/state"}},
 		},
 	}
 }
@@ -995,7 +995,7 @@ func TestStringSlotRenders(t *testing.T) {
 }
 
 func TestStringExpressionPropertyIsAnError(t *testing.T) {
-	provider := stringProvider("{{state}}", dsddtv1.StringType)
+	provider := stringProvider("{{state}}", kubedtv1.StringType)
 	_, err := builder.RenderDigitalTwin(&provider, stringTwin())
 	if err == nil || !strings.Contains(err.Error(), "cannot have type String") {
 		t.Errorf("expected a String expression error, got %v", err)
@@ -1003,22 +1003,22 @@ func TestStringExpressionPropertyIsAnError(t *testing.T) {
 }
 
 func TestStringVariableInArithmeticIsATypeError(t *testing.T) {
-	provider := stringProvider("{{state}} + 1", dsddtv1.IntType)
+	provider := stringProvider("{{state}} + 1", kubedtv1.IntType)
 	if _, err := builder.RenderDigitalTwin(&provider, stringTwin()); err == nil {
 		t.Error("expected a type error")
 	}
 }
 
 func TestPropertyMissingWhatItsKindNeedsIsAnError(t *testing.T) {
-	for name, source := range map[string]*dsddtv1.PropertySource{
-		"Expression without expression": {Kind: dsddtv1.SourceExpression, Type: dsddtv1.FloatType},
-		"ExternalLogic without image":   {Kind: dsddtv1.SourceExternalLogic, Type: dsddtv1.FloatType},
+	for name, source := range map[string]*kubedtv1.PropertySource{
+		"Expression without expression": {Kind: kubedtv1.SourceExpression, Type: kubedtv1.FloatType},
+		"ExternalLogic without image":   {Kind: kubedtv1.SourceExternalLogic, Type: kubedtv1.FloatType},
 	} {
 		t.Run(name, func(t *testing.T) {
 			provider := inclusionProvider()
 			template := provider.templates["basic"]
 			template.Spec.Properties = append(slices.Clone(template.Spec.Properties),
-				dsddtv1.TemplateProperties{Name: "derived", Exposed: true, Source: source})
+				kubedtv1.TemplateProperties{Name: "derived", Exposed: true, Source: source})
 			provider.templates["basic"] = template
 
 			if _, err := builder.RenderDigitalTwin(&provider, slotTwin("example/speed")); err == nil {

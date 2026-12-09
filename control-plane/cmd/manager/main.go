@@ -35,8 +35,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/internal/controller"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/internal/controller"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -48,7 +48,7 @@ var (
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 
-	utilruntime.Must(dsddtv1.AddToScheme(scheme))
+	utilruntime.Must(kubedtv1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 
@@ -67,7 +67,7 @@ func main() {
 		"Use :8443 for HTTPS or :8080 for HTTP, or leave as 0 to disable the metrics service.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.StringVar(&brokerAddress, "broker-address", defaultBrokerAddress(),
-		"host:port of the MQTT broker the DSDDT components connect to. Defaults to $DSDDT_BROKER_ADDRESS, "+
+		"host:port of the MQTT broker the KubeDT components connect to. Defaults to $KUBEDT_BROKER_ADDRESS, "+
 			"set by the deployment manifests, or to the broker Service in the controller's namespace.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+
@@ -164,7 +164,7 @@ func main() {
 		WebhookServer:          webhookServer,
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
-		LeaderElectionID:       "feb97a01.dsddt.unibo-dslab-projects.github.io",
+		LeaderElectionID:       "feb97a01.kubedt.unibo-dslab-projects.github.io",
 		// LeaderElectionReleaseOnCancel defines if the leader should step down voluntarily
 		// when the Manager ends. This requires the binary to immediately end when the
 		// Manager is stopped, otherwise, this setting is unsafe. Setting this significantly
@@ -220,10 +220,10 @@ func main() {
 	}
 }
 
-// defaultBrokerAddress is $DSDDT_BROKER_ADDRESS, set by config/default to the broker deployed with
+// defaultBrokerAddress is $KUBEDT_BROKER_ADDRESS, set by config/default to the broker deployed with
 // the operator, or else the "vernemq" Service in the controller's namespace (e.g. for `make run`).
 func defaultBrokerAddress() string {
-	if address := os.Getenv("DSDDT_BROKER_ADDRESS"); address != "" {
+	if address := os.Getenv("KUBEDT_BROKER_ADDRESS"); address != "" {
 		return address
 	}
 	return controller.BrokerAddress(controller.ControllerNamespace())

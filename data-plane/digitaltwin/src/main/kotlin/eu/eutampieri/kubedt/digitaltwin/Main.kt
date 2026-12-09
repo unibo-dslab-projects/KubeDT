@@ -1,14 +1,14 @@
-package eu.eutampieri.dsddt.digitaltwin
+package eu.eutampieri.kubedt.digitaltwin
 
-import eu.eutampieri.dsddt.common.BooleanValue
-import eu.eutampieri.dsddt.common.DoubleValue
-import eu.eutampieri.dsddt.common.LongValue
-import eu.eutampieri.dsddt.common.MqttEventBus
-import eu.eutampieri.dsddt.common.StringValue
-import eu.eutampieri.dsddt.common.getBroker
-import eu.eutampieri.dsddt.common.getDigitalTwinConfig
-import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
-import eu.eutampieri.dsddt.common.proto.Event
+import eu.eutampieri.kubedt.common.BooleanValue
+import eu.eutampieri.kubedt.common.DoubleValue
+import eu.eutampieri.kubedt.common.LongValue
+import eu.eutampieri.kubedt.common.MqttEventBus
+import eu.eutampieri.kubedt.common.StringValue
+import eu.eutampieri.kubedt.common.getBroker
+import eu.eutampieri.kubedt.common.getDigitalTwinConfig
+import eu.eutampieri.kubedt.common.proto.DigitalTwinConfiguration
+import eu.eutampieri.kubedt.common.proto.Event
 import com.google.protobuf.InvalidProtocolBufferException
 import io.ktor.server.application.*
 import io.ktor.server.engine.*

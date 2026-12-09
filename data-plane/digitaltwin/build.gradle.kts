@@ -28,7 +28,7 @@ repositories {
 }
 
 application {
-    mainClass = "eu.eutampieri.dsddt.digitaltwin.MainKt"
+    mainClass = "eu.eutampieri.kubedt.digitaltwin.MainKt"
 }
 
 graalvmNative {

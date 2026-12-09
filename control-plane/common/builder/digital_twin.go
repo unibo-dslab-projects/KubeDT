@@ -10,10 +10,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/klog/v2"
 	"k8s.io/utils/ptr"
-	kdtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common"
-	"unibo-dslab-projects.github.io/dsddt/expressions"
-	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
+	kdtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common"
+	"unibo-dslab-projects.github.io/kubedt/expressions"
+	protoconfig "unibo-dslab-projects.github.io/kubedt/proto"
 )
 
 type TopicsMap map[string]string
@@ -64,9 +64,9 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 						Name:  "evaluator",
 						Image: KubeDtImage("application"),
 						Env: []v1.EnvVar{
-							{Name: DSDDT_CONFIG_KEY, Value: encodedContext},
-							{Name: DSDDT_TOPIC_KEY, Value: topicsMap[property.Name]},
-							{Name: DSDDT_BROKER_KEY, Value: broker},
+							{Name: KUBEDT_CONFIG_KEY, Value: encodedContext},
+							{Name: KUBEDT_TOPIC_KEY, Value: topicsMap[property.Name]},
+							{Name: KUBEDT_BROKER_KEY, Value: broker},
 						},
 					},
 				}},
@@ -80,9 +80,9 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 						Name:  "logic",
 						Image: *property.Source.Image,
 						Env: []v1.EnvVar{
-							{Name: DSDDT_TOPIC_KEY, Value: topicsMap[property.Name]},
-							{Name: DSDDT_CONFIG_KEY, Value: "TODO"},
-							{Name: DSDDT_BROKER_KEY, Value: broker},
+							{Name: KUBEDT_TOPIC_KEY, Value: topicsMap[property.Name]},
+							{Name: KUBEDT_CONFIG_KEY, Value: "TODO"},
+							{Name: KUBEDT_BROKER_KEY, Value: broker},
 						},
 					},
 				}},
@@ -119,8 +119,8 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 				Name:  "digitaltwin",
 				Image: KubeDtImage("digitaltwin"),
 				Env: []v1.EnvVar{
-					{Name: DSDDT_CONFIG_KEY, Value: config},
-					{Name: DSDDT_BROKER_KEY, Value: broker},
+					{Name: KUBEDT_CONFIG_KEY, Value: config},
+					{Name: KUBEDT_BROKER_KEY, Value: broker},
 				},
 			},
 		}},

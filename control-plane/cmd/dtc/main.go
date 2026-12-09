@@ -6,8 +6,8 @@ import (
 	"time"
 
 	compose "github.com/compose-spec/compose-go/v2/types"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
-	"unibo-dslab-projects.github.io/dsddt/common/renderer"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
+	"unibo-dslab-projects.github.io/kubedt/common/renderer"
 )
 
 const brokerServiceName = "vernemq"

@@ -7,32 +7,32 @@ domain: unibo-dslab-projects.github.io
 layout:
 - go.kubebuilder.io/v4
 projectName: k8s
-repo: unibo-dslab-projects.github.io/dsddt
+repo: unibo-dslab-projects.github.io/kubedt
 resources:
 - api:
     crdVersion: v1
     namespaced: true
   controller: true
   domain: unibo-dslab-projects.github.io
-  group: dsddt
+  group: kubedt
   kind: Source
-  path: unibo-dslab-projects.github.io/dsddt/api/v1
+  path: unibo-dslab-projects.github.io/kubedt/api/v1
   version: v1
 - api:
     crdVersion: v1
     namespaced: true
   domain: unibo-dslab-projects.github.io
-  group: dsddt
+  group: kubedt
   kind: Part
-  path: unibo-dslab-projects.github.io/dsddt/api/v1
+  path: unibo-dslab-projects.github.io/kubedt/api/v1
   version: v1
 - api:
     crdVersion: v1
     namespaced: true
   controller: true
   domain: unibo-dslab-projects.github.io
-  group: dsddt
+  group: kubedt
   kind: DigitalTwin
-  path: unibo-dslab-projects.github.io/dsddt/api/v1
+  path: unibo-dslab-projects.github.io/kubedt/api/v1
   version: v1
 version: "3"

@@ -28,7 +28,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"unibo-dslab-projects.github.io/dsddt/test/utils"
+	"unibo-dslab-projects.github.io/kubedt/test/utils"
 )
 
 var (

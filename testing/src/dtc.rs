@@ -9,7 +9,7 @@ use crate::GlobalOpts;
 use crate::engine::run_checked;
 
 const GO_IMAGE: &str = "docker.io/library/golang:1.24";
-const IMAGE_TAG_VAR: &str = "unibo-dslab-projects.github.io/dsddt/common/builder.ImageTag";
+const IMAGE_TAG_VAR: &str = "unibo-dslab-projects.github.io/kubedt/common/builder.ImageTag";
 
 /// Returns the path of a usable `dtc` binary, building it if needed.
 ///
@@ -29,7 +29,7 @@ pub async fn ensure(opts: &GlobalOpts) -> Result<PathBuf> {
     }
     let _ = std::fs::remove_file(&bin);
 
-    let control_plane = std::path::absolute(opts.dsddt.join("control-plane"))?;
+    let control_plane = std::path::absolute(opts.kubedt.join("control-plane"))?;
     if !control_plane.join("cmd/dtc").is_dir() {
         bail!("{} does not contain cmd/dtc", control_plane.display());
     }
@@ -49,7 +49,7 @@ pub async fn ensure(opts: &GlobalOpts) -> Result<PathBuf> {
             "-e",
             "GOMODCACHE=/gocache/mod",
         ])
-        .args(["-v", "dsddt-bench-gocache:/gocache"])
+        .args(["-v", "kubedt-bench-gocache:/gocache"])
         .arg("-v")
         .arg(format!("{}:/src:ro,z", control_plane.display()))
         .arg("-v")

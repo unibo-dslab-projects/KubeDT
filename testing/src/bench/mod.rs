@@ -46,7 +46,7 @@ impl Context {
         std::fs::create_dir_all(&opts.work_dir)?;
         // The monolith is not rendered by dtc.
         let dtc = match (opts.provider, opts.architecture) {
-            (Provider::Compose, Architecture::Dsddt) => Some(dtc::ensure(&opts).await?),
+            (Provider::Compose, Architecture::Kubedt) => Some(dtc::ensure(&opts).await?),
             _ => None,
         };
         let profile = Profile::resolve(&opts.profile)?;

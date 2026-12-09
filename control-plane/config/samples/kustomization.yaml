@@ -1,6 +1,6 @@
 ## Append samples of your project ##
 resources:
-- dsddt_v1_source.yaml
-- dsddt_v1_wheel_template.yaml
-- dsddt_v1_wheel_digitaltwin.yaml
+- kubedt_v1_source.yaml
+- kubedt_v1_wheel_template.yaml
+- kubedt_v1_wheel_digitaltwin.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

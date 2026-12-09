@@ -1,6 +1,6 @@
 package v1
 
-import "unibo-dslab-projects.github.io/dsddt/expressions"
+import "unibo-dslab-projects.github.io/kubedt/expressions"
 
 // +kubebuilder:validation:Enum=Int;Float;Boolean;String
 type ValueType string

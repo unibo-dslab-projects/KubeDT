@@ -1,4 +1,4 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
 object Utils {
     fun parseUUID(uuid: String): ByteArray {

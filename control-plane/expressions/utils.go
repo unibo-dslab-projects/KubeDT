@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"unibo-dslab-projects.github.io/dsddt/proto"
+	"unibo-dslab-projects.github.io/kubedt/proto"
 )
 
 type ExpressionType int

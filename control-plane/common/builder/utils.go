@@ -6,13 +6,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	v1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	protoconfig "unibo-dslab-projects.github.io/dsddt/proto"
+	v1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	protoconfig "unibo-dslab-projects.github.io/kubedt/proto"
 )
 
-const DSDDT_CONFIG_KEY = "DSDDT_CONFIG"
-const DSDDT_TOPIC_KEY = "DSDDT_TOPIC"
-const DSDDT_BROKER_KEY = "DSDDT_BROKER"
+const KUBEDT_CONFIG_KEY = "KUBEDT_CONFIG"
+const KUBEDT_TOPIC_KEY = "KUBEDT_TOPIC"
+const KUBEDT_BROKER_KEY = "KUBEDT_BROKER"
 
 func mapSourceConfiguration(src *v1.SourceSpec) []*protoconfig.SourceConfiguration_Property {
 	properties := make([]*protoconfig.SourceConfiguration_Property, 0)

@@ -1,8 +1,8 @@
 # Image of the harness run in the cluster by `--provider k8s`.
 #
 # On k3s, build and import it into containerd (no registry needed):
-#   podman build -t docker.io/library/dsddt-bench:dev .
-#   podman save docker.io/library/dsddt-bench:dev | sudo k3s ctr images import -
+#   podman build -t docker.io/library/kubedt-bench:dev .
+#   podman save docker.io/library/kubedt-bench:dev | sudo k3s ctr images import -
 
 FROM docker.io/library/rust:1-trixie AS build
 # Should match the cluster's minor version.
@@ -17,5 +17,5 @@ RUN cargo build --release --locked
 
 FROM docker.io/library/debian:trixie-slim
 COPY --from=build /usr/local/bin/kubectl /usr/local/bin/kubectl
-COPY --from=build /src/target/release/dsddt_testing /usr/local/bin/dsddt_testing
-ENTRYPOINT ["/usr/local/bin/dsddt_testing"]
+COPY --from=build /src/target/release/kubedt_testing /usr/local/bin/kubedt_testing
+ENTRYPOINT ["/usr/local/bin/kubedt_testing"]

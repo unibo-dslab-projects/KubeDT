@@ -1,9 +1,9 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
 import com.google.protobuf.ByteString
 import com.google.protobuf.kotlin.toByteString
-import eu.eutampieri.dsddt.common.proto.Event
-import eu.eutampieri.dsddt.common.proto.event
+import eu.eutampieri.kubedt.common.proto.Event
+import eu.eutampieri.kubedt.common.proto.event
 import io.github.robsonkades.uuidv7.UUIDv7
 import java.nio.ByteBuffer
 

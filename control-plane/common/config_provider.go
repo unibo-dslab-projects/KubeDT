@@ -2,7 +2,7 @@ package common
 
 import (
 	corev1 "k8s.io/api/core/v1"
-	v1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	v1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 type ConfigProvider interface {

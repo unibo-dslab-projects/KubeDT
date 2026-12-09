@@ -1,4 +1,4 @@
-import eu.eutampieri.dsddt.common.Value
+import eu.eutampieri.kubedt.common.Value
 
 class Storage {
     private val data: MutableMap<String, Value<*>> = HashMap()

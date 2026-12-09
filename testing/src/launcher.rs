@@ -19,9 +19,9 @@ use crate::node_agent;
 use crate::report::Report;
 
 /// Prefix of the log line carrying the JSON report of the in-cluster run.
-pub const REPORT_MARKER: &str = "DSDDT_BENCH_REPORT";
+pub const REPORT_MARKER: &str = "KUBEDT_BENCH_REPORT";
 
-const AGENT_NAME: &str = "dsddt-bench-agent";
+const AGENT_NAME: &str = "kubedt-bench-agent";
 const AGENT_WORK_DIR: &str = "/tmp/bench-out";
 /// Failed kubectl calls in a row tolerated while following the Job (one every
 /// ~2s), e.g. an API server restart or credentials being refreshed.
@@ -64,7 +64,7 @@ impl Failures {
 
 pub async fn run(opts: &GlobalOpts) -> Result<Report> {
     let ts = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let job = format!("dsddt-bench-{ts}");
+    let job = format!("kubedt-bench-{ts}");
 
     let harness = harness_nodes(opts).await?;
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -403,7 +403,7 @@ fn agent_manifest(
                         "verbs": ["get", "list", "watch", "create", "patch"]
                     },
                     {
-                        "apiGroups": ["dsddt.unibo-dslab-projects.github.io"],
+                        "apiGroups": ["kubedt.unibo-dslab-projects.github.io"],
                         "resources": ["sources", "templates", "digitaltwins"],
                         "verbs": ["*"]
                     },
@@ -696,11 +696,11 @@ mod failure_tests {
         let pods = serde_json::json!({ "items": [
             { "metadata": { "namespace": "kube-system", "name": "coredns" } },
             { "metadata": { "namespace": "x", "name": "ds", "ownerReferences": [{ "kind": "DaemonSet" }] } },
-            { "metadata": { "namespace": "dsddt-bench", "name": "job" } },
+            { "metadata": { "namespace": "kubedt-bench", "name": "job" } },
             { "metadata": { "namespace": "k8s-system", "name": "k8s-vernemq-0" } }
         ] });
         assert_eq!(
-            super::foreign_pods(&pods, "dsddt-bench"),
+            super::foreign_pods(&pods, "kubedt-bench"),
             vec!["k8s-system/k8s-vernemq-0"]
         );
     }

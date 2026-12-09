@@ -1,5 +1,5 @@
-import eu.eutampieri.dsddt.common.DoubleValue
-import eu.eutampieri.dsddt.common.LongValue
+import eu.eutampieri.kubedt.common.DoubleValue
+import eu.eutampieri.kubedt.common.LongValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

@@ -1,4 +1,4 @@
-module unibo-dslab-projects.github.io/dsddt
+module unibo-dslab-projects.github.io/kubedt
 
 go 1.24.5
 

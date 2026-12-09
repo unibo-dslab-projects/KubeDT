@@ -1,9 +1,9 @@
-package eu.eutampieri.dsddt.digitaltwin
+package eu.eutampieri.kubedt.digitaltwin
 
-import eu.eutampieri.dsddt.common.DoubleValue
-import eu.eutampieri.dsddt.common.EventBuilder
-import eu.eutampieri.dsddt.common.proto.DigitalTwinConfiguration
-import eu.eutampieri.dsddt.common.proto.Event
+import eu.eutampieri.kubedt.common.DoubleValue
+import eu.eutampieri.kubedt.common.EventBuilder
+import eu.eutampieri.kubedt.common.proto.DigitalTwinConfiguration
+import eu.eutampieri.kubedt.common.proto.Event
 import io.ktor.client.plugins.websocket.WebSockets as ClientWebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.server.testing.testApplication

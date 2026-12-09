@@ -8,12 +8,12 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	controllerruntime "sigs.k8s.io/controller-runtime"
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
 
-func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source dsddtv1.Source) (controllerruntime.Result, error) {
+func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerruntime.Request, log logr.Logger, provider common.ConfigProvider, source kubedtv1.Source) (controllerruntime.Result, error) {
 	if source.Spec.ConnectionOptions.JobSpec == nil {
 		// Retrying won't help until the user fixes the spec, so don't return an error
 		meta.SetStatusCondition(&source.Status.Conditions, metav1.Condition{
@@ -61,7 +61,7 @@ func (r *SourceReconciler) reconcileCronJob(ctx context.Context, req controllerr
 	return controllerruntime.Result{}, nil
 }
 
-func createCronJob(spec *dsddtv1.CronJobSpec, templateSpec batchv1.JobTemplateSpec) batchv1.CronJobSpec {
+func createCronJob(spec *kubedtv1.CronJobSpec, templateSpec batchv1.JobTemplateSpec) batchv1.CronJobSpec {
 	return batchv1.CronJobSpec{
 		Schedule:                   spec.Schedule,
 		TimeZone:                   spec.TimeZone,
@@ -76,7 +76,7 @@ func createCronJob(spec *dsddtv1.CronJobSpec, templateSpec batchv1.JobTemplateSp
 
 // deploymentForSource builds a Deployment object for a Source.
 // Makes reasonable defaults: 1 replica, container image from Source.Spec.Image or the default digital twin image.
-func cronjobForSource(provider common.ConfigProvider, src *dsddtv1.Source) (*batchv1.CronJob, error) {
+func cronjobForSource(provider common.ConfigProvider, src *kubedtv1.Source) (*batchv1.CronJob, error) {
 	job, err := builder.RenderSourceJob(provider, src)
 	if err != nil {
 		return nil, err

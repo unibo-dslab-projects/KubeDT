@@ -1,14 +1,14 @@
-package eu.eutampieri.dsddt.sources.mqtt
+package eu.eutampieri.kubedt.sources.mqtt
 
-import eu.eutampieri.dsddt.common.MqttEventBus
-import eu.eutampieri.dsddt.common.getBroker
-import eu.eutampieri.dsddt.common.getTopic
-import eu.eutampieri.dsddt.common.getSourceConfig
-import eu.eutampieri.dsddt.common.parseMqttEndpoint
-import eu.eutampieri.dsddt.common.proto.event
-import eu.eutampieri.dsddt.common.with
-import eu.eutampieri.dsddt.sources.common.buildEvent
-import eu.eutampieri.dsddt.sources.common.createParser
+import eu.eutampieri.kubedt.common.MqttEventBus
+import eu.eutampieri.kubedt.common.getBroker
+import eu.eutampieri.kubedt.common.getTopic
+import eu.eutampieri.kubedt.common.getSourceConfig
+import eu.eutampieri.kubedt.common.parseMqttEndpoint
+import eu.eutampieri.kubedt.common.proto.event
+import eu.eutampieri.kubedt.common.with
+import eu.eutampieri.kubedt.sources.common.buildEvent
+import eu.eutampieri.kubedt.sources.common.createParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.flatMapConcat

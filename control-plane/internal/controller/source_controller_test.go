@@ -27,7 +27,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 var _ = Describe("Source Controller", func() {
@@ -40,24 +40,24 @@ var _ = Describe("Source Controller", func() {
 			Name:      resourceName,
 			Namespace: "default", // TODO(user):Modify as needed
 		}
-		source := &dsddtv1.Source{}
+		source := &kubedtv1.Source{}
 
 		BeforeEach(func() {
 			By("creating the custom resource for the Kind Source")
 			err := k8sClient.Get(ctx, typeNamespacedName, source)
 			if err != nil && errors.IsNotFound(err) {
-				resource := &dsddtv1.Source{
+				resource := &kubedtv1.Source{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      resourceName,
 						Namespace: "default",
 					},
-					Spec: dsddtv1.SourceSpec{
-						Protocol: dsddtv1.ProtocolMQTT,
-						ConnectionOptions: dsddtv1.ConnectionOptions{
+					Spec: kubedtv1.SourceSpec{
+						Protocol: kubedtv1.ProtocolMQTT,
+						ConnectionOptions: kubedtv1.ConnectionOptions{
 							Host:        "mqtt://example.com",
-							MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "test"},
+							MqttOptions: &kubedtv1.MqttConnectionOptions{Topic: "test"},
 						},
-						Provides: make([]dsddtv1.ProvidedMeasure, 0),
+						Provides: make([]kubedtv1.ProvidedMeasure, 0),
 					},
 				}
 				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
@@ -66,7 +66,7 @@ var _ = Describe("Source Controller", func() {
 
 		AfterEach(func() {
 			// TODO(user): Cleanup logic after each test, like removing the resource instance.
-			resource := &dsddtv1.Source{
+			resource := &kubedtv1.Source{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: resourceName,
 				},

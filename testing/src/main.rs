@@ -15,11 +15,11 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-/// Benchmark harness for DSDDT.
+/// Benchmark harness for KubeDT.
 ///
 /// For every configuration it generates the CRDs (Template, Source, DigitalTwin)
 /// and deploys them, either rendered to a compose file by `dtc` (`compose`
-/// provider) or through the DSDDT operator (`k8s` provider, where the harness
+/// provider) or through the KubeDT operator (`k8s` provider, where the harness
 /// itself runs in the cluster as a Job). Every measurement is repeated `--runs` times on a fresh deployment and
 /// reported as mean ± stddev across runs.
 ///
@@ -49,16 +49,16 @@ pub struct GlobalOpts {
     #[arg(long, value_enum, default_value_t = Engine::Podman, global = true)]
     pub engine: Engine,
 
-    /// What is deployed: DSDDT (Sources, evaluators and Digital Twins as separate
+    /// What is deployed: KubeDT (Sources, evaluators and Digital Twins as separate
     /// containers) or the single-process `baseline/monolith` with the same topology.
     /// The workload and the metrics are the same, so the results are comparable.
-    #[arg(long, value_enum, default_value_t = Architecture::Dsddt, global = true)]
+    #[arg(long, value_enum, default_value_t = Architecture::Kubedt, global = true)]
     pub architecture: Architecture,
 
     /// [monolith] Image of the monolith baseline.
     #[arg(
         long,
-        default_value = "ghcr.io/unibo-dslab-projects/dsddt/kubedt-monolith:latest",
+        default_value = "ghcr.io/unibo-dslab-projects/kubedt/kubedt-monolith:latest",
         global = true
     )]
     pub monolith_image: String,
@@ -67,12 +67,12 @@ pub struct GlobalOpts {
     #[arg(long, default_value_t = 10, global = true)]
     pub runs: usize,
 
-    /// [compose] Path to the DSDDT repository (used to build `dtc` if `--dtc` is not given).
-    #[arg(long, default_value = "../DSDDT", global = true)]
-    pub dsddt: PathBuf,
+    /// [compose] Path to the KubeDT repository (used to build `dtc` if `--dtc` is not given).
+    #[arg(long, default_value = "../KubeDT", global = true)]
+    pub kubedt: PathBuf,
 
     /// [compose] Path to a prebuilt `dtc` binary. If missing, it is built from
-    /// `<dsddt>/control-plane` inside a `golang` container.
+    /// `<kubedt>/control-plane` inside a `golang` container.
     #[arg(long, global = true)]
     pub dtc: Option<PathBuf>,
 
@@ -89,13 +89,13 @@ pub struct GlobalOpts {
     pub work_dir: PathBuf,
 
     /// Name of the external MQTT broker service the Sources read from, a bare
-    /// mosquitto deployed by the harness (separate from the broker DSDDT uses
+    /// mosquitto deployed by the harness (separate from the broker KubeDT uses
     /// internally). Sources connect to it by this name and the harness publishes
     /// to it. Its memory is attributed to the `external_broker` role.
     #[arg(long, default_value = "external-broker", global = true)]
     pub external_broker_service: String,
 
-    /// Name of DSDDT's internal MQTT broker (VerneMQ), deployed by `dtc` on
+    /// Name of KubeDT's internal MQTT broker (VerneMQ), deployed by `dtc` on
     /// compose and by the operator in its own namespace on k8s. Only used to
     /// attribute its memory to the `broker` role.
     #[arg(long, default_value = "vernemq", global = true)]
@@ -144,7 +144,7 @@ pub struct GlobalOpts {
     /// [k8s] Image of this harness, run in the cluster as a Job.
     #[arg(
         long,
-        default_value = "docker.io/library/dsddt-bench:dev",
+        default_value = "docker.io/library/kubedt-bench:dev",
         global = true
     )]
     pub agent_image: String,
@@ -154,7 +154,7 @@ pub struct GlobalOpts {
     pub agent_pull_policy: String,
 
     /// [k8s] Namespace of the harness Job.
-    #[arg(long, default_value = "dsddt-bench", global = true)]
+    #[arg(long, default_value = "kubedt-bench", global = true)]
     pub agent_namespace: String,
 
     /// [k8s] A `kubernetes.io/dockerconfigjson` Secret in `--agent-namespace` to pull
@@ -163,7 +163,7 @@ pub struct GlobalOpts {
     #[arg(long, global = true)]
     pub image_pull_secret: Option<String>,
 
-    /// [k8s] Namespace of the DSDDT operator (its pods are included in the
+    /// [k8s] Namespace of the KubeDT operator (its pods are included in the
     /// memory samples).
     #[arg(long, default_value = "k8s-system", global = true)]
     pub operator_namespace: String,
@@ -209,7 +209,7 @@ pub enum Provider {
 
 #[derive(ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Architecture {
-    Dsddt,
+    Kubedt,
     Monolith,
 }
 

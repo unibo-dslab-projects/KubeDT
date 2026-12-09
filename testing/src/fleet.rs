@@ -70,7 +70,7 @@ impl Fleet {
     /// retried until they succeed, so this can be called before deploying.
     pub fn start(opts: &GlobalOpts, endpoints: &Endpoints, run: usize, profile: Profile) -> Fleet {
         let n = endpoints.dts.len();
-        let client_id = format!("dsddt-bench-{}-{n}-{run}", std::process::id());
+        let client_id = format!("kubedt-bench-{}-{n}-{run}", std::process::id());
         let (broker_host, broker_port) = &endpoints.broker;
         let mut mqtt_opts = MqttOptions::new(client_id, broker_host, *broker_port);
         mqtt_opts.set_keep_alive(Duration::from_secs(30));

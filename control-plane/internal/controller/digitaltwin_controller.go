@@ -33,8 +33,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
 
 // DigitalTwinReconciler reconciles a DigitalTwin object
@@ -45,12 +45,12 @@ type DigitalTwinReconciler struct {
 	BrokerAddress string
 }
 
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=digitaltwins,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=digitaltwins/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=digitaltwins/finalizers,verbs=update
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources,verbs=get;list;watch
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=templates,verbs=get;list;watch
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources/status,verbs=get
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=digitaltwins,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=digitaltwins/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=digitaltwins/finalizers,verbs=update
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=sources,verbs=get;list;watch
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=templates,verbs=get;list;watch
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=sources/status,verbs=get
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments/status,verbs=get
 // +kubebuilder:rbac:groups=core,resources=services,verbs=get;list;watch;create;update;patch;delete
@@ -196,12 +196,12 @@ func (r *DigitalTwinReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return err
 	}
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&dsddtv1.DigitalTwin{}).
+		For(&kubedtv1.DigitalTwin{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.Service{}).
-		Watches(&dsddtv1.Template{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinTemplateKey))).
-		Watches(&dsddtv1.Source{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinSourcesKey))).
-		Watches(&dsddtv1.DigitalTwin{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinIncludesKey))).
+		Watches(&kubedtv1.Template{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinTemplateKey))).
+		Watches(&kubedtv1.Source{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinSourcesKey))).
+		Watches(&kubedtv1.DigitalTwin{}, handler.EnqueueRequestsFromMapFunc(twinsBy(mgr.GetClient(), twinIncludesKey))).
 		Named("digitaltwin").
 		Complete(r)
 }
@@ -209,7 +209,7 @@ func (r *DigitalTwinReconciler) SetupWithManager(mgr ctrl.Manager) error {
 // failOnConflict marks the twin Degraded when one of its objects could not be created because an
 // unrelated object already has its name: the user has to rename or remove one of them. The error
 // is returned either way, so the reconcile is retried.
-func (r *DigitalTwinReconciler) failOnConflict(ctx context.Context, dt *dsddtv1.DigitalTwin, err error) (ctrl.Result, error) {
+func (r *DigitalTwinReconciler) failOnConflict(ctx context.Context, dt *kubedtv1.DigitalTwin, err error) (ctrl.Result, error) {
 	var conflict *conflictError
 	if errors.As(err, &conflict) {
 		meta.SetStatusCondition(&dt.Status.Conditions, metav1.Condition{
@@ -228,7 +228,7 @@ func (r *DigitalTwinReconciler) failOnConflict(ctx context.Context, dt *dsddtv1.
 
 // deleteStaleServices removes the Services the twin controls other than its current one, e.g.
 // left over from a previous naming scheme.
-func (r *DigitalTwinReconciler) deleteStaleServices(ctx context.Context, dt *dsddtv1.DigitalTwin) error {
+func (r *DigitalTwinReconciler) deleteStaleServices(ctx context.Context, dt *kubedtv1.DigitalTwin) error {
 	var services corev1.ServiceList
 	if err := r.List(ctx, &services, client.InNamespace(dt.Namespace), client.MatchingLabels{"app": "digitaltwin"}); err != nil {
 		return err
@@ -246,7 +246,7 @@ func (r *DigitalTwinReconciler) deleteStaleServices(ctx context.Context, dt *dsd
 	return nil
 }
 
-func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *dsddtv1.DigitalTwin, desiredNames map[string]bool) error {
+func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *kubedtv1.DigitalTwin, desiredNames map[string]bool) error {
 	var owned appsv1.DeploymentList
 	if err := r.List(ctx, &owned, client.InNamespace(dt.Namespace), client.MatchingLabels{"digitaltwin": dt.Name}); err != nil {
 		return err
@@ -263,7 +263,7 @@ func (r *DigitalTwinReconciler) deleteStaleDeployments(ctx context.Context, dt *
 	return nil
 }
 
-func deploymentForDigitalTwin(dt *dsddtv1.DigitalTwin, tmpl corev1.PodTemplateSpec) *appsv1.Deployment {
+func deploymentForDigitalTwin(dt *kubedtv1.DigitalTwin, tmpl corev1.PodTemplateSpec) *appsv1.Deployment {
 	pod := tmpl.Spec
 	role := ""
 	if len(pod.Containers) > 0 {

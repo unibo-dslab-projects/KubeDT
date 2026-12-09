@@ -30,8 +30,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
-	"unibo-dslab-projects.github.io/dsddt/common/builder"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
+	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
 
 // SourceReconciler reconciles a Source object
@@ -44,9 +44,9 @@ type SourceReconciler struct {
 	APIReader client.Reader
 }
 
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources/status,verbs=get;update;patch
-// +kubebuilder:rbac:groups=dsddt.unibo-dslab-projects.github.io,resources=sources/finalizers,verbs=update
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=sources,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=sources/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=kubedt.unibo-dslab-projects.github.io,resources=sources/finalizers,verbs=update
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments/status,verbs=get
 // +kubebuilder:rbac:groups=core,resources=secrets,verbs=get
@@ -54,7 +54,7 @@ type SourceReconciler struct {
 
 func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
-	var source dsddtv1.Source
+	var source kubedtv1.Source
 
 	if err := r.Get(ctx, req.NamespacedName, &source); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -120,7 +120,7 @@ func (r *SourceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 }
 
 // deleteIfControlled deletes the named object, of obj's kind, if it exists and source controls it.
-func (r *SourceReconciler) deleteIfControlled(ctx context.Context, obj client.Object, name string, source *dsddtv1.Source) error {
+func (r *SourceReconciler) deleteIfControlled(ctx context.Context, obj client.Object, name string, source *kubedtv1.Source) error {
 	if err := r.Get(ctx, types.NamespacedName{Name: name, Namespace: source.Namespace}, obj); err != nil {
 		return client.IgnoreNotFound(err)
 	}
@@ -146,7 +146,7 @@ func (r *SourceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return err
 	}
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&dsddtv1.Source{}).
+		For(&kubedtv1.Source{}).
 		Owns(&appsv1.Deployment{}).
 		Owns(&batchv1.CronJob{}).
 		Named("source").

@@ -1,4 +1,4 @@
-package eu.eutampieri.dsddt.digitaltwin
+package eu.eutampieri.kubedt.digitaltwin
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive

@@ -31,7 +31,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 var _ = Describe("DigitalTwin Controller", func() {
@@ -44,37 +44,37 @@ var _ = Describe("DigitalTwin Controller", func() {
 			Name:      resourceName,
 			Namespace: "default", // TODO(user):Modify as needed
 		}
-		digitaltwin := &dsddtv1.DigitalTwin{}
+		digitaltwin := &kubedtv1.DigitalTwin{}
 
 		BeforeEach(func() {
 			By("creating the custom resource for the Kind DigitalTwin")
 			err := k8sClient.Get(ctx, typeNamespacedName, digitaltwin)
 			if err != nil && errors.IsNotFound(err) {
-				template := &dsddtv1.Template{
+				template := &kubedtv1.Template{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      resourceName,
 						Namespace: "default",
 					},
-					Spec: dsddtv1.TemplateSpec{
+					Spec: kubedtv1.TemplateSpec{
 						// A twin needs something to deploy: one constant, so no Source is needed.
-						Properties: []dsddtv1.TemplateProperties{{
+						Properties: []kubedtv1.TemplateProperties{{
 							Name:    "answer",
 							Exposed: true,
-							Source: &dsddtv1.PropertySource{
-								Kind:       dsddtv1.SourceExpression,
+							Source: &kubedtv1.PropertySource{
+								Kind:       kubedtv1.SourceExpression,
 								Expression: ptr.To("42"),
-								Type:       dsddtv1.IntType,
+								Type:       kubedtv1.IntType,
 							},
 						}},
 					},
 				}
-				resource := &dsddtv1.DigitalTwin{
+				resource := &kubedtv1.DigitalTwin{
 					ObjectMeta: metav1.ObjectMeta{
 						Name:      resourceName,
 						Namespace: "default",
 					},
-					Spec: dsddtv1.DigitalTwinSpec{
-						Template: dsddtv1.TwinTemplate{
+					Spec: kubedtv1.DigitalTwinSpec{
+						Template: kubedtv1.TwinTemplate{
 							Name: resourceName,
 						},
 						Includes: nil,
@@ -87,13 +87,13 @@ var _ = Describe("DigitalTwin Controller", func() {
 
 		AfterEach(func() {
 			// TODO(user): Cleanup logic after each test, like removing the resource instance.
-			resource := &dsddtv1.DigitalTwin{}
+			resource := &kubedtv1.DigitalTwin{}
 			err := k8sClient.Get(ctx, typeNamespacedName, resource)
 			Expect(err).NotTo(HaveOccurred())
 
 			By("Cleanup the specific resource instance DigitalTwin")
 			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
-			template := &dsddtv1.Template{}
+			template := &kubedtv1.Template{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, template)).To(Succeed())
 			Expect(k8sClient.Delete(ctx, template)).To(Succeed())
 			deleteTwinObjects(ctx, resourceName)
@@ -120,7 +120,7 @@ var _ = Describe("DigitalTwin Controller", func() {
 
 		It("clears a stale Available condition", func() {
 			By("Marking the twin Available, as if its Deployments had been available once")
-			twin := &dsddtv1.DigitalTwin{}
+			twin := &kubedtv1.DigitalTwin{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, twin)).To(Succeed())
 			meta.SetStatusCondition(&twin.Status.Conditions, metav1.Condition{
 				Type: typeAvailable, Status: metav1.ConditionTrue, Reason: "Ready", Message: "was ready",

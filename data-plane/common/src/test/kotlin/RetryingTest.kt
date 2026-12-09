@@ -1,4 +1,4 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException

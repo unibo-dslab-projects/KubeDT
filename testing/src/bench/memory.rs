@@ -14,7 +14,7 @@ use crate::stats::mean;
 
 const MB: f64 = 1024.0 * 1024.0;
 /// `external_broker` is the benchmark's own mosquitto (test infrastructure); `broker`
-/// is the broker DSDDT uses internally, part of the system under test.
+/// is the broker KubeDT uses internally, part of the system under test.
 pub const ROLES: [&str; 8] = [
     "monolith",
     "digitaltwin",
@@ -102,7 +102,7 @@ async fn sample(dep: &Deployment, every: Duration, duration: Duration) -> (Vec<S
 /// `<project>_<service>_<replica>` (Compose v1), with services named by `dtc` after the
 /// resource (`bdt-<i>-...`); on k8s like `<pod>/<container>`, with pods named
 /// after the resource, and the operator's pods prefixed with `operator:`.
-/// DSDDT's internal broker is its own role on both providers: on k8s it runs in
+/// KubeDT's internal broker is its own role on both providers: on k8s it runs in
 /// the operator's namespace, so it is matched before the `operator:` prefix.
 pub fn role(container: &str, external_broker_service: &str, broker_service: &str) -> &'static str {
     let name = container.strip_prefix("operator:").unwrap_or(container);
@@ -186,32 +186,32 @@ mod tests {
     #[test]
     fn roles_under_compose_v1_names() {
         let role = |c| role(c, "external-broker", "vernemq");
-        assert_eq!(role("dsddt-bench-10_bdt-3-digitaltwin_1"), "digitaltwin");
-        assert_eq!(role("dsddt-bench-10_bsrc-3-source_1"), "source");
-        assert_eq!(role("dsddt-bench-10_external-broker_1"), "external_broker");
-        assert_eq!(role("dsddt-bench-10_vernemq_1"), "broker");
-        assert_eq!(role("dsddt-bench-10_something-else_1"), "other");
-        assert_eq!(role("dsddt-bench-10_monolith_1"), "monolith");
+        assert_eq!(role("kubedt-bench-10_bdt-3-digitaltwin_1"), "digitaltwin");
+        assert_eq!(role("kubedt-bench-10_bsrc-3-source_1"), "source");
+        assert_eq!(role("kubedt-bench-10_external-broker_1"), "external_broker");
+        assert_eq!(role("kubedt-bench-10_vernemq_1"), "broker");
+        assert_eq!(role("kubedt-bench-10_something-else_1"), "other");
+        assert_eq!(role("kubedt-bench-10_monolith_1"), "monolith");
         assert_eq!(
-            role("dsddt-bench-10_bdt-3-value-1a2b3c-evaluator_1"),
+            role("kubedt-bench-10_bdt-3-value-1a2b3c-evaluator_1"),
             "evaluator"
         );
-        assert_eq!(role("dsddt-bench-10_bdt-3-l0-digitaltwin_1"), "digitaltwin");
+        assert_eq!(role("kubedt-bench-10_bdt-3-l0-digitaltwin_1"), "digitaltwin");
         assert_eq!(role("monolith-5d8b-xyz/monolith"), "monolith");
     }
 
     #[test]
     fn roles_and_summary() {
         assert_eq!(
-            role("dsddt-bench-10-bdt-3-digitaltwin-1", "broker", "vernemq"),
+            role("kubedt-bench-10-bdt-3-digitaltwin-1", "broker", "vernemq"),
             "digitaltwin"
         );
         assert_eq!(
-            role("dsddt-bench-10-bsrc-3-source-1", "broker", "vernemq"),
+            role("kubedt-bench-10-bsrc-3-source-1", "broker", "vernemq"),
             "source"
         );
         assert_eq!(
-            role("dsddt-bench-10-broker-1", "broker", "vernemq"),
+            role("kubedt-bench-10-broker-1", "broker", "vernemq"),
             "external_broker"
         );
         assert_eq!(
@@ -220,7 +220,7 @@ mod tests {
         );
         assert_eq!(
             role(
-                "dsddt-bench-10-bdt-3-step1-1a2b3c-evaluator-1",
+                "kubedt-bench-10-bdt-3-step1-1a2b3c-evaluator-1",
                 "broker",
                 "vernemq"
             ),
@@ -250,9 +250,9 @@ mod tests {
             ),
             "operator"
         );
-        // DSDDT's internal broker: dtc's compose service, and the operator-managed pod on k8s.
+        // KubeDT's internal broker: dtc's compose service, and the operator-managed pod on k8s.
         assert_eq!(
-            role("dsddt-bench-10-vernemq-1", "broker", "vernemq"),
+            role("kubedt-bench-10-vernemq-1", "broker", "vernemq"),
             "broker"
         );
         assert_eq!(

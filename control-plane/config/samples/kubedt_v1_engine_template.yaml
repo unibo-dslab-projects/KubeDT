@@ -1,4 +1,4 @@
-apiVersion: dsddt.unibo-dslab-projects.github.io/v1
+apiVersion: kubedt.unibo-dslab-projects.github.io/v1
 kind: Template
 metadata:
   labels:

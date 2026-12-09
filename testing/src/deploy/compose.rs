@@ -1,7 +1,7 @@
 //! A deployment of `n` identical Digital Twins rendered by `dtc` and run with
 //! `<engine> compose`.
 //!
-//! As on k8s, Sources do not read from the broker `dtc` deploys for DSDDT: the
+//! As on k8s, Sources do not read from the broker `dtc` deploys for KubeDT: the
 //! harness adds its own bare mosquitto (anonymous, no persistence) to the
 //! compose file and publishes there.
 
@@ -77,7 +77,7 @@ impl Compose {
         }
 
         Ok(Compose {
-            project: format!("dsddt-bench-{n}"),
+            project: format!("kubedt-bench-{n}"),
             compose_file,
             dt_ports,
             external_broker_service: opts.external_broker_service.clone(),
@@ -115,7 +115,7 @@ impl Compose {
             up.extend(["--pull", "never"]);
         }
         Ok(Compose {
-            project: format!("dsddt-bench-monolith-{n}"),
+            project: format!("kubedt-bench-monolith-{n}"),
             compose_file,
             dt_ports: (0..n).map(|i| monolith::dt_port(opts, i)).collect(),
             external_broker_service: opts.external_broker_service.clone(),
@@ -414,7 +414,7 @@ fn environment_as_lists(doc: &mut Value) -> Result<()> {
 async fn wait_for_broker(host: &str, port: u16, timeout: Duration) -> Result<()> {
     let deadline = Instant::now() + timeout;
     loop {
-        let mut opts = MqttOptions::new("dsddt-bench-probe", host, port);
+        let mut opts = MqttOptions::new("kubedt-bench-probe", host, port);
         opts.set_keep_alive(Duration::from_secs(5));
         let (client, mut eventloop) = AsyncClient::new(opts, 10);
         let attempt = tokio::time::timeout(Duration::from_secs(2), async {

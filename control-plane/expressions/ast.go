@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/antlr4-go/antlr/v4"
-	"unibo-dslab-projects.github.io/dsddt/proto"
+	"unibo-dslab-projects.github.io/kubedt/proto"
 )
 
 type ExpressionVisitorImpl struct {

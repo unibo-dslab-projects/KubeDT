@@ -68,7 +68,7 @@ spec:
         env:
         # Address of the MQTT broker (config/broker). config/default replaces the
         # host's first two labels with the broker Service's final name and namespace.
-        - name: DSDDT_BROKER_ADDRESS
+        - name: KUBEDT_BROKER_ADDRESS
           value: vernemq.system.svc.cluster.local:1883
         ports: []
         securityContext:

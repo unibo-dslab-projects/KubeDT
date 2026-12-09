@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::deploy::NodeCpu;
 
 /// Name (and `app` label) of the DaemonSet, in the harness's namespace.
-pub const DAEMONSET: &str = "dsddt-bench-cpu";
+pub const DAEMONSET: &str = "kubedt-bench-cpu";
 /// Where the DaemonSet mounts the host's `/sys/fs/cgroup`.
 pub const CGROUP_MOUNT: &str = "/host/cgroup";
 
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn walks_kubepods_only() {
-        let root = std::env::temp_dir().join(format!("dsddt-cgroup-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("kubedt-cgroup-{}", std::process::id()));
         let id = "a".repeat(64);
         let pod = root.join("kubepods.slice/pod1");
         std::fs::create_dir_all(pod.join(&id)).unwrap();

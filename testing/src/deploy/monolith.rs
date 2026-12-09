@@ -1,6 +1,6 @@
-//! The single-process baseline (`baseline/monolith`) in place of DSDDT's Sources, evaluators and
+//! The single-process baseline (`baseline/monolith`) in place of KubeDT's Sources, evaluators and
 //! Digital Twins. It reads from the same benchmark broker and serves DT `i`'s `/events` on port
-//! `--host-port-base + i`, so the harness reaches it as it would a DSDDT Digital Twin.
+//! `--host-port-base + i`, so the harness reaches it as it would a KubeDT Digital Twin.
 
 use anyhow::{Result, bail};
 
@@ -28,7 +28,7 @@ pub fn check_ports(opts: &GlobalOpts, n: usize) -> Result<()> {
 }
 
 /// The monolith's configuration (`broker` is `host[:port]`): `n` groups shaped by `profile`, as
-/// the harness deploys them for DSDDT (`testing/src/manifests.rs`).
+/// the harness deploys them for KubeDT (`testing/src/manifests.rs`).
 pub fn environment(
     opts: &GlobalOpts,
     n: usize,

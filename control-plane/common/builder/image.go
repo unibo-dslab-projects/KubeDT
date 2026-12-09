@@ -9,11 +9,11 @@ const DigitalTwinImageRepository = "docker.io/eugeniotampieri/kubedt-"
 var ImageTag = "latest"
 
 // Environment variables that override, at run time, the repository prefix and the tag of
-// the data plane images: e.g. `ghcr.io/unibo-dslab-projects/dsddt/kubedt-` and
+// the data plane images: e.g. `ghcr.io/unibo-dslab-projects/kubedt/kubedt-` and
 // `<sha>-jvm` to deploy the JVM builds instead of the GraalVM native ones.
 const (
-	ImageRepositoryEnv = "DSDDT_IMAGE_REPOSITORY"
-	ImageTagEnv        = "DSDDT_IMAGE_TAG"
+	ImageRepositoryEnv = "KUBEDT_IMAGE_REPOSITORY"
+	ImageTagEnv        = "KUBEDT_IMAGE_TAG"
 )
 
 func KubeDtImage(name string) string {

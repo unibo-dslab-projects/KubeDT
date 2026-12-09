@@ -45,7 +45,7 @@ patches:
     name: controller-manager
 
 # Tell the manager where the broker is: namePrefix and namespace change the Service's
-# name and namespace, so they are copied into DSDDT_BROKER_ADDRESS
+# name and namespace, so they are copied into KUBEDT_BROKER_ADDRESS
 # (<name>.<namespace>.svc.cluster.local:1883).
 replacements:
 - source:
@@ -57,7 +57,7 @@ replacements:
       kind: Deployment
       name: controller-manager
     fieldPaths:
-    - spec.template.spec.containers.[name=manager].env.[name=DSDDT_BROKER_ADDRESS].value
+    - spec.template.spec.containers.[name=manager].env.[name=KUBEDT_BROKER_ADDRESS].value
     options:
       delimiter: "."
       index: 0
@@ -70,7 +70,7 @@ replacements:
       kind: Deployment
       name: controller-manager
     fieldPaths:
-    - spec.template.spec.containers.[name=manager].env.[name=DSDDT_BROKER_ADDRESS].value
+    - spec.template.spec.containers.[name=manager].env.[name=KUBEDT_BROKER_ADDRESS].value
     options:
       delimiter: "."
       index: 1

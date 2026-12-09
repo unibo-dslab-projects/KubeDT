@@ -1,15 +1,15 @@
-package eu.eutampieri.dsddt.sources.common
+package eu.eutampieri.kubedt.sources.common
 
-import eu.eutampieri.dsddt.common.EventBuilder
-import eu.eutampieri.dsddt.common.PublishableValuesList
-import eu.eutampieri.dsddt.common.Value
-import eu.eutampieri.dsddt.common.ValueParsers
-import eu.eutampieri.dsddt.common.ValueType
-import eu.eutampieri.dsddt.common.proto.Event
-import eu.eutampieri.dsddt.common.proto.ParsingStrategy
-import eu.eutampieri.dsddt.common.proto.SourceConfiguration
-import eu.eutampieri.dsddt.common.with
-import eu.eutampieri.dsddt.ast.proto.Type
+import eu.eutampieri.kubedt.common.EventBuilder
+import eu.eutampieri.kubedt.common.PublishableValuesList
+import eu.eutampieri.kubedt.common.Value
+import eu.eutampieri.kubedt.common.ValueParsers
+import eu.eutampieri.kubedt.common.ValueType
+import eu.eutampieri.kubedt.common.proto.Event
+import eu.eutampieri.kubedt.common.proto.ParsingStrategy
+import eu.eutampieri.kubedt.common.proto.SourceConfiguration
+import eu.eutampieri.kubedt.common.with
+import eu.eutampieri.kubedt.ast.proto.Type
 
 /**
  * Creates a parser that filters values according to the provided configuration.

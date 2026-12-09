@@ -127,7 +127,7 @@ impl Profile {
         self.compose_fanin + self.compose_depth
     }
 
-    /// Expression properties per group (one evaluator pod each in DSDDT).
+    /// Expression properties per group (one evaluator pod each in KubeDT).
     pub fn expressions_per_group(&self) -> usize {
         self.compose_fanin * self.depth + self.compose_depth
     }

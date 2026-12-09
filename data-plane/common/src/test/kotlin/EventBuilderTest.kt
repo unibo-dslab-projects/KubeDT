@@ -1,7 +1,7 @@
-package eu.eutampieri.dsddt.common
+package eu.eutampieri.kubedt.common
 import com.google.protobuf.kotlin.isNotEmpty
-import eu.eutampieri.dsddt.common.proto.Event
-import eu.eutampieri.dsddt.common.proto.event
+import eu.eutampieri.kubedt.common.proto.Event
+import eu.eutampieri.kubedt.common.proto.event
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

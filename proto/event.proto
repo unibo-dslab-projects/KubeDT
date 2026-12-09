@@ -1,5 +1,5 @@
 edition = "2024";
-option java_package = "eu.eutampieri.dsddt.common.proto";
+option java_package = "eu.eutampieri.kubedt.common.proto";
 
 message Event {
   bytes id = 1;

@@ -11,21 +11,21 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	dsddtv1 "unibo-dslab-projects.github.io/dsddt/api/v1"
+	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 )
 
 var _ = Describe("Source credentials", func() {
 	It("reads them from a Secret, and fails while the Secret is missing", func() {
 		ctx := context.Background()
 		key := types.NamespacedName{Name: "secured", Namespace: "default"}
-		source := &dsddtv1.Source{
+		source := &kubedtv1.Source{
 			ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace},
-			Spec: dsddtv1.SourceSpec{
-				Protocol: dsddtv1.ProtocolMQTT,
-				ConnectionOptions: dsddtv1.ConnectionOptions{
+			Spec: kubedtv1.SourceSpec{
+				Protocol: kubedtv1.ProtocolMQTT,
+				ConnectionOptions: kubedtv1.ConnectionOptions{
 					Host:        "mqtt://example.com",
-					MqttOptions: &dsddtv1.MqttConnectionOptions{Topic: "test"},
-					Username: &dsddtv1.StringOrKeyRef{SecretKeyRef: &corev1.SecretKeySelector{
+					MqttOptions: &kubedtv1.MqttConnectionOptions{Topic: "test"},
+					Username: &kubedtv1.StringOrKeyRef{SecretKeyRef: &corev1.SecretKeySelector{
 						LocalObjectReference: corev1.LocalObjectReference{Name: "mqtt-credentials"}, Key: "user",
 					}},
 				},
