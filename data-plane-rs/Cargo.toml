@@ -1,0 +1,3 @@
+[workspace]
+resolver = "3"
+members = ["common", "digitaltwin", "sources/common", "sources/expression", "sources/http-polling", "sources/mqtt"]
