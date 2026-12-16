@@ -23,7 +23,7 @@ TOOLS := $(ROOT)/.tools
 # Go is installed (if missing) at the version go.mod asks for; a newer system Go also works.
 GO_VERSION ?= $(shell awk '$$1 == "go" { print $$2 }' control-plane/go.mod)
 # protoc matches the protobuf-java runtime (protobufVersion in build.gradle.kts: 4.33.1).
-PROTOC_VERSION ?= 33.1
+PROTOC_VERSION ?= 37.0
 # protoc-gen-go matches the protobuf Go runtime in go.mod, so generated code and runtime agree.
 PROTOC_GEN_GO_VERSION ?= $(shell awk '$$1 == "google.golang.org/protobuf" { print $$2 }' control-plane/go.mod)
 ANTLR_VERSION ?= 4.13.2
