@@ -4,3 +4,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+kubedt-common = { path = "../../common" }
+kubedt-protos = { path = "../../protos" }
