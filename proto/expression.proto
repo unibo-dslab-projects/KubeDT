@@ -79,7 +79,12 @@ message Expression {
   }
 }
 
+message Property {
+  string name = 1;
+  Expression expression = 2;
+}
+
 message Context {
-  Expression expression = 1;
+  repeated Property property = 1;
   map<string, string> context = 2;
 }

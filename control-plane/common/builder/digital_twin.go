@@ -31,6 +31,11 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	}
 
 	broker := provider.GetBrokerAddress()
+	evaluatorContext := protoconfig.Context_builder{
+		Property: make([]*protoconfig.Property, 0),
+		Context:  make(map[string]string),
+	}
+	evaluatedProperties := make([]string, 0)
 
 	for _, property := range template.Spec.Properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
@@ -47,31 +52,14 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 				return nil, fmt.Errorf("expression of property '%s' has type %s, but the property is declared %s",
 					property.Name, ast.GetType(), property.Source.Type)
 			}
-			usedTopics := map[string]string{}
 			for _, variable := range v.UsedVariables {
-				usedTopics[variable] = topicsMap[variable]
+				evaluatorContext.Context[variable] = topicsMap[variable]
 			}
-			evaluationContext := protoconfig.Context_builder{
+			evaluatorContext.Property = append(evaluatorContext.Property, protoconfig.Property_builder{
+				Name:       ptr.To(topicsMap[property.Name]),
 				Expression: ast,
-				Context:    usedTopics,
-			}.Build()
-			encodedContext, _ := SerializeForEnvVar(evaluationContext)
-
-			evaluatorPod := v1.PodTemplateSpec{
-				ObjectMeta: propertyMeta(dt, property.Name),
-				Spec: v1.PodSpec{Containers: []v1.Container{
-					{
-						Name:  "evaluator",
-						Image: KubeDtImage("application"),
-						Env: []v1.EnvVar{
-							{Name: KUBEDT_CONFIG_KEY, Value: encodedContext},
-							{Name: KUBEDT_TOPIC_KEY, Value: topicsMap[property.Name]},
-							{Name: KUBEDT_BROKER_KEY, Value: broker},
-						},
-					},
-				}},
-			}
-			pods = append(pods, evaluatorPod)
+			}.Build())
+			evaluatedProperties = append(evaluatedProperties, property.Name)
 		} else if property.Source.Kind == kdtv1.SourceExternalLogic {
 			logicPod := v1.PodTemplateSpec{
 				ObjectMeta: propertyMeta(dt, property.Name),
@@ -89,6 +77,24 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 			}
 			pods = append(pods, logicPod)
 		}
+	}
+
+	if len(evaluatorContext.Property) > 0 {
+		encodedContext, _ := SerializeForEnvVar(evaluatorContext.Build())
+		evaluatorPod := v1.PodTemplateSpec{
+			ObjectMeta: propertyMeta(dt, strings.Join(evaluatedProperties, ",")),
+			Spec: v1.PodSpec{Containers: []v1.Container{
+				{
+					Name:  "evaluator",
+					Image: KubeDtImage("application"),
+					Env: []v1.EnvVar{
+						{Name: KUBEDT_CONFIG_KEY, Value: encodedContext},
+						{Name: KUBEDT_BROKER_KEY, Value: broker},
+					},
+				},
+			}},
+		}
+		pods = append(pods, evaluatorPod)
 	}
 
 	providedProperties := make(map[string]string)
@@ -280,7 +286,7 @@ func twinLabels(dt kdtv1.DigitalTwin) map[string]string {
 // DigitalTwin. The exact property name is in PropertyAnnotation, from which its workload is named.
 func propertyMeta(dt kdtv1.DigitalTwin, property string) metav1.ObjectMeta {
 	labels := twinLabels(dt)
-	labels["property"] = labelValue(property)
+	labels["properties"] = labelValue(property)
 	return metav1.ObjectMeta{
 		Labels:      labels,
 		Annotations: map[string]string{PropertyAnnotation: property},

@@ -1,7 +1,6 @@
 package eu.eutampieri.kubedt.sources.expression
 
 import eu.eutampieri.kubedt.ast.proto.BiFunctionKind
-import eu.eutampieri.kubedt.ast.proto.Context
 import eu.eutampieri.kubedt.ast.proto.Expression
 import eu.eutampieri.kubedt.ast.proto.FunctionCall
 import eu.eutampieri.kubedt.ast.proto.Immediate
@@ -17,62 +16,62 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class EvaluatorTest {
-    private fun parseExpression(expression: String): Context? {
+    private fun parseExpression(expression: String): Expression? {
         val decoded = Base64.decode(expression)
-        val message = Context.parseFrom(decoded)
+        val message = Expression.parseFrom(decoded)
         return message
     }
 
     @Test
     fun `single value returns itself`() {
-        val expression = "CgYIABoCCAI=" // 2
+        val expression = "CAAaAggC" // 2
         val parsed = parseExpression(expression)
-        val evaluated = evaluate(parsed!!.expression, mapOf<String, Value<Any>>())
+        val evaluated = evaluate(parsed!!, mapOf<String, Value<Any>>())
         val expected: Value<*> = LongValue(2)
         assertEquals(expected, evaluated)
     }
 
     @Test
     fun `sum produces correct result`() {
-        val expression = "ChgIABIUEhIIABIGCAAaAggCGgYIABoCCAI=" // 2 + 2
+        val expression = "CAASFBISCAASBggAGgIIAhoGCAAaAggC" // 2 + 2
         val parsed = parseExpression(expression)
-        val evaluated = evaluate(parsed!!.expression, mapOf<String, Value<Any>>())
+        val evaluated = evaluate(parsed!!, mapOf<String, Value<Any>>())
         val expected: Value<*> = LongValue(4)
         assertEquals(expected, evaluated)
     }
 
     @Test
     fun `subtraction produces correct result`() {
-        val expression = "ChgIABIUEhIIARIGCAAaAggCGgYIABoCCAM=" // 2 - 3
+        val expression = "CAASFBISCAESBggAGgIIAhoGCAAaAggD" // 2 - 3
         val parsed = parseExpression(expression)
-        val evaluated = evaluate(parsed!!.expression, mapOf<String, Value<Any>>())
+        val evaluated = evaluate(parsed!!, mapOf<String, Value<Any>>())
         val expected: Value<*> = LongValue(-1)
         assertEquals(expected, evaluated)
     }
 
     @Test
     fun `multiplication produces correct result`() {
-        val expression = "ChgIABIUEhIIAhIGCAAaAggCGgYIABoCCAM=" // 2 * 3
+        val expression = "CAASFBISCAISBggAGgIIAhoGCAAaAggD" // 2 * 3
         val parsed = parseExpression(expression)
-        val evaluated = evaluate(parsed!!.expression, mapOf<String, Value<Any>>())
+        val evaluated = evaluate(parsed!!, mapOf<String, Value<Any>>())
         val expected: Value<*> = LongValue(6)
         assertEquals(expected, evaluated)
     }
 
     @Test
     fun `division produces correct result`() {
-        val expression = "ChgIABIUEhIIAxIGCAAaAggCGgYIABoCCAI=" // 2 / 2
+        val expression = "CAASFBISCAMSBggAGgIIAhoGCAAaAggC" // 2 / 2
         val parsed = parseExpression(expression)
-        val evaluated = evaluate(parsed!!.expression, mapOf<String, Value<Any>>())
+        val evaluated = evaluate(parsed!!, mapOf<String, Value<Any>>())
         val expected: Value<*> = LongValue(1)
         assertEquals(expected, evaluated)
     }
 
     @Test
     fun `sin(pi)`() {
-        val expression = "Cg4IARIKCggIARIECAEoAQ==" // sin(pi)
+        val expression = "CAESCgoICAESBAgBKAE=" // sin(pi)
         val parsed = parseExpression(expression)
-        val evaluated = evaluate(parsed!!.expression, mapOf<String, Value<Any>>()) as DoubleValue
+        val evaluated = evaluate(parsed!!, mapOf<String, Value<Any>>()) as DoubleValue
         assertEquals(0.0, evaluated.value, 1e-6)
     }
 

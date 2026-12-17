@@ -1,18 +1,18 @@
 use std::collections::HashMap;
 
 use kubedt_common::config::decode;
-use kubedt_protos::{BiFunctionKind, Context, SingleFunctionKind};
+use kubedt_protos::{BiFunctionKind, Expression, SingleFunctionKind};
 
 use super::*;
 
 fn parse_expression(expression: &str) -> Option<TreeItem> {
-    let decoded: Context = decode(expression).ok()?;
-    Some(decoded.expression().into())
+    let decoded: Expression = decode(expression).ok()?;
+    Some(decoded.as_view().into())
 }
 
 #[test]
 fn single_value_returns_itself() {
-    let expression = "CgYIABoCCAI="; // 2
+    let expression = "CAAaAggC"; // 2
     let parsed = parse_expression(expression);
     let evaluated = evaluate(parsed.unwrap(), &HashMap::new());
     let evaluated = evaluated.unwrap();
@@ -22,7 +22,7 @@ fn single_value_returns_itself() {
 
 #[test]
 fn sum_produces_correct_result() {
-    let expression = "ChgIABIUEhIIABIGCAAaAggCGgYIABoCCAI="; // 2 + 2
+    let expression = "CAASFBISCAASBggAGgIIAhoGCAAaAggC"; // 2 + 2
     let parsed = parse_expression(expression);
     let evaluated = evaluate(parsed.unwrap(), &HashMap::new());
     let evaluated = evaluated.unwrap();
@@ -32,7 +32,7 @@ fn sum_produces_correct_result() {
 
 #[test]
 fn subtraction_produces_correct_result() {
-    let expression = "ChgIABIUEhIIARIGCAAaAggCGgYIABoCCAM="; // 2 - 3
+    let expression = "CAASFBISCAESBggAGgIIAhoGCAAaAggD"; // 2 - 3
     let parsed = parse_expression(expression);
     let evaluated = evaluate(parsed.unwrap(), &HashMap::new());
     let evaluated = evaluated.unwrap();
@@ -42,7 +42,7 @@ fn subtraction_produces_correct_result() {
 
 #[test]
 fn multiplication_produces_correct_result() {
-    let expression = "ChgIABIUEhIIAhIGCAAaAggCGgYIABoCCAM="; // 2 * 3
+    let expression = "CAASFBISCAISBggAGgIIAhoGCAAaAggD"; // 2 * 3
     let parsed = parse_expression(expression);
     let evaluated = evaluate(parsed.unwrap(), &HashMap::new());
     let evaluated = evaluated.unwrap();
@@ -52,7 +52,7 @@ fn multiplication_produces_correct_result() {
 
 #[test]
 fn division_produces_correct_result() {
-    let expression = "ChgIABIUEhIIAxIGCAAaAggCGgYIABoCCAI="; // 2 / 2
+    let expression = "CAASFBISCAMSBggAGgIIAhoGCAAaAggC"; // 2 / 2
     let parsed = parse_expression(expression);
     let evaluated = evaluate(parsed.unwrap(), &HashMap::new());
     let evaluated = evaluated.unwrap();
@@ -62,7 +62,7 @@ fn division_produces_correct_result() {
 
 #[test]
 fn sin_pi() {
-    let expression = "Cg4IARIKCggIARIECAEoAQ=="; // sin(pi)
+    let expression = "CAESCgoICAESBAgBKAE="; // sin(pi)
     let parsed = parse_expression(expression);
     let evaluated = evaluate(parsed.unwrap(), &HashMap::new());
     let evaluated = match evaluated.unwrap() {

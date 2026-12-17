@@ -690,7 +690,7 @@ func TestExternalLogicPrependsRequestedPod(t *testing.T) {
 	if diff := cmp.Diff(expected, (*actual)[0].Spec); diff != "" {
 		t.Errorf("pods differ (-want +got):\n%s", diff)
 	}
-	expectedLabels := map[string]string{"template": "basic", "property": "speed"}
+	expectedLabels := map[string]string{"template": "basic", "properties": "speed"}
 	if diff := cmp.Diff(expectedLabels, (*actual)[0].Labels); diff != "" {
 		t.Errorf("labels differ (-want +got):\n%s", diff)
 	}
@@ -771,11 +771,9 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		Env: []v1.EnvVar{
 			v1.EnvVar{
 				Name:  builder.KUBEDT_CONFIG_KEY,
-				Value: "CiEIAhIdEhsIBBIPCAAiCwoJc3BlZWRfa21oGgYIABoCCDISGwoJc3BlZWRfa21oEg4vZXhhbXBsZS9zcGVlZA==",
-			},
-			v1.EnvVar{
-				Name:  builder.KUBEDT_TOPIC_KEY,
-				Value: fmt.Sprintf("/%s/computed/speed_over_limit", dtName),
+				// Context{property: [{name: "/example-dt/computed/speed_over_limit", expression: speed_kmh > 50}],
+				//         context: {speed_kmh: "/example/speed"}}
+				Value: "CkoKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVk",
 			},
 			v1.EnvVar{
 				Name:  builder.KUBEDT_BROKER_KEY,
@@ -786,7 +784,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 	if diff := cmp.Diff(expected, (*actual)[0].Spec); diff != "" {
 		t.Errorf("pods differ (-want +got):\n%s", diff)
 	}
-	expectedLabels := map[string]string{"template": "basic", "property": "speed_over_limit"}
+	expectedLabels := map[string]string{"template": "basic", "properties": "speed_over_limit"}
 	if diff := cmp.Diff(expectedLabels, (*actual)[0].Labels); diff != "" {
 		t.Errorf("labels differ (-want +got):\n%s", diff)
 	}

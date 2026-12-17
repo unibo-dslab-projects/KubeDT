@@ -11,7 +11,7 @@ import (
 
 // PropertyAnnotation carries, on the pod template of a property's workload, the exact name of the
 // property: label values have length and character restrictions, annotations do not.
-const PropertyAnnotation = "kubedt.unibo-dslab-projects.github.io/property"
+const PropertyAnnotation = "kubedt.unibo-dslab-projects.github.io/properties"
 
 var (
 	nonNameChars  = regexp.MustCompile(`[^a-z0-9-]+`)
