@@ -6,7 +6,8 @@
 #
 # BINARY is one of kubedt-source-mqtt, kubedt-source-http-polling, kubedt-source-expression
 # and kubedt-digitaltwin; `make images-rs` builds them all.
-FROM docker.io/library/rust:1-trixie AS build
+# Pinned: the version the benchmarked images were built with.
+FROM docker.io/library/rust:1.100.1-trixie AS build
 ARG BINARY
 # The protoc that protos/build.rs runs, where `make tools` installs it: google-protobuf needs
 # this exact release, newer than Debian's. The image already has curl and unzip.
