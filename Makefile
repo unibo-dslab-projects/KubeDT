@@ -2,6 +2,7 @@
 # file only drives:
 #   - control plane (Go): control-plane/Makefile (kubebuilder)
 #   - data plane (Kotlin/Scala): Gradle, from the repository root
+#   - data plane (Rust): Cargo, in data-plane-rs/
 #   - benchmark harness (Rust): Cargo, in testing/
 #
 # Getting started:
@@ -97,7 +98,8 @@ JVM_APPS := \
 	http-polling|data-plane/sources/http-polling|eu.eutampieri.kubedt.sources.httppolling.MainKt \
 	application|data-plane/sources/expression/application|eu.eutampieri.kubedt.sources.expression.MainKt \
 	digitaltwin|data-plane/digitaltwin|eu.eutampieri.kubedt.digitaltwin.MainKt
-RUST_MANIFESTS := testing/Cargo.toml
+DATA_PLANE_RS_MANIFEST := data-plane-rs/Cargo.toml
+BENCH_MANIFEST := testing/Cargo.toml
 
 GO_PROTOS := expression config type
 GO_PROTO_OUT := $(patsubst %,control-plane/proto/%.pb.go,$(GO_PROTOS))
@@ -223,7 +225,7 @@ $(ANTLR_OUT): $(ANTLR_GRAMMAR) $(ANTLR_JAR)
 ##@ Build
 
 .PHONY: build
-build: build-go build-jvm build-rust ## Build everything.
+build: build-go build-jvm build-data-plane-rs build-bench ## Build everything.
 
 .PHONY: build-go
 build-go: gen ## Build the operator and dtc (control-plane/bin/).
@@ -233,26 +235,34 @@ build-go: gen ## Build the operator and dtc (control-plane/bin/).
 build-jvm: ## Build the data plane (JVM).
 	$(GRADLE) $(addsuffix :assemble,$(JVM_MODULES))
 
-.PHONY: build-rust
-build-rust: ## Build the benchmark harness.
-	$(foreach m,$(RUST_MANIFESTS),cargo build --locked --manifest-path $(m);)
+.PHONY: build-data-plane-rs
+build-data-plane-rs: $(PROTOC) ## Build the data plane (Rust).
+	cargo build --locked --manifest-path $(DATA_PLANE_RS_MANIFEST)
+
+.PHONY: build-bench
+build-bench: ## Build the benchmark harness.
+	cargo build --locked --manifest-path $(BENCH_MANIFEST)
 
 ##@ Test
 
 .PHONY: test
-test: test-go test-jvm test-rust ## Run every unit test.
+test: test-go test-jvm test-data-plane-rs test-bench ## Run every unit test.
 
 .PHONY: test-go
 test-go: gen ## Unit and envtest tests of the control plane (no e2e).
 	$(MAKE) -C control-plane test
 
 .PHONY: test-jvm
-test-jvm: ## Tests of the data plane.
+test-jvm: ## Tests of the data plane (JVM).
 	$(GRADLE) $(addsuffix :test,$(JVM_MODULES))
 
-.PHONY: test-rust
-test-rust: ## Tests of the benchmark harness.
-	$(foreach m,$(RUST_MANIFESTS),cargo test --locked --manifest-path $(m);)
+.PHONY: test-data-plane-rs
+test-data-plane-rs: $(PROTOC) ## Tests of the data plane (Rust).
+	cargo test --locked --manifest-path $(DATA_PLANE_RS_MANIFEST)
+
+.PHONY: test-bench
+test-bench: ## Tests of the benchmark harness.
+	cargo test --locked --manifest-path $(BENCH_MANIFEST)
 
 ##@ Images (local only: CI tags and pushes them)
 
@@ -291,6 +301,7 @@ image-bench: ## Benchmark harness image (docker.io/library/kubedt-bench:dev).
 .PHONY: clean
 clean: ## Remove build outputs and generated code (not the tools).
 	$(GRADLE) clean
-	$(foreach m,$(RUST_MANIFESTS),cargo clean --manifest-path $(m);)
+	cargo clean --manifest-path $(DATA_PLANE_RS_MANIFEST)
+	cargo clean --manifest-path $(BENCH_MANIFEST)
 	rm -rf control-plane/bin/manager control-plane/bin/dtc control-plane/proto
 	cd control-plane/expressions && rm -f *.interp *.tokens expression_*.go
