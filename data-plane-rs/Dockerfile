@@ -9,7 +9,7 @@
 FROM docker.io/library/rust:1-trixie AS build
 ARG BINARY
 # The protoc that protos/build.rs runs, where `make tools` installs it: google-protobuf needs
-# this exact release, newer than Debian's.
+# this exact release, newer than Debian's. The image already has curl and unzip.
 ARG PROTOC_VERSION=37.0
 RUN set -eux; \
     case "$(dpkg --print-architecture)" in \
@@ -17,11 +17,9 @@ RUN set -eux; \
         arm64) arch=aarch_64 ;; \
         *) echo "unsupported architecture" >&2; exit 1 ;; \
     esac; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends unzip; \
-    rm -rf /var/lib/apt/lists/*; \
     curl -fsSLo /tmp/protoc.zip \
         "https://github.com/protocolbuffers/protobuf/releases/download/v${PROTOC_VERSION}/protoc-${PROTOC_VERSION}-linux-${arch}.zip"; \
+    mkdir -p /src/.tools; \
     unzip -q /tmp/protoc.zip -d "/src/.tools/protoc-${PROTOC_VERSION}"; \
     rm /tmp/protoc.zip
 WORKDIR /src
