@@ -6,6 +6,9 @@ edition = "2024"
 [dependencies]
 base64 = "0.23.1"
 protobuf = { version = "=0.37.0", package = "google-protobuf" }
+rumqttc = "0.25.1"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 kubedt-protos = { path = "../protos" }
