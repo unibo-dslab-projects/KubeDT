@@ -37,13 +37,16 @@ var _ = Describe("DigitalTwin dependency watches", func() {
 		}()
 
 		twin := createConstantTwin(ctx, "watched")
-		deploymentOf := func(property string) func() error {
-			name := builder.WorkloadName(twin.Name, property, "evaluator")
-			return func() error {
-				return k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, &appsv1.Deployment{})
+		// A twin has a single evaluator for all its computed properties, listed in its pod labels.
+		evaluatedProperties := func() (string, error) {
+			name := builder.WorkloadName(twin.Name, "", "evaluator")
+			deployment := &appsv1.Deployment{}
+			if err := k8sClient.Get(ctx, types.NamespacedName{Name: name, Namespace: "default"}, deployment); err != nil {
+				return "", err
 			}
+			return deployment.Spec.Template.Labels["properties"], nil
 		}
-		Eventually(deploymentOf("answer"), 10*time.Second, 100*time.Millisecond).Should(Succeed())
+		Eventually(evaluatedProperties, 10*time.Second, 100*time.Millisecond).Should(Equal("answer"))
 
 		By("Waiting until the twin has settled, so no reconcile triggered by the twin itself is pending")
 		resourceVersion := func() string {
@@ -69,7 +72,6 @@ var _ = Describe("DigitalTwin dependency watches", func() {
 
 		// Well within the 10s after which the reconciler requeues a twin that is not Available yet,
 		// so only the Template watch can make this pass.
-		// A twin has a single evaluator for all its computed properties, named after their list.
-		Eventually(deploymentOf("answer,double"), 5*time.Second, 100*time.Millisecond).Should(Succeed())
+		Eventually(evaluatedProperties, 5*time.Second, 100*time.Millisecond).Should(Equal("answer-double"))
 	})
 })

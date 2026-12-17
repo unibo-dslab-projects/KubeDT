@@ -82,7 +82,7 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 	if len(evaluatorContext.Property) > 0 {
 		encodedContext, _ := SerializeForEnvVar(evaluatorContext.Build())
 		evaluatorPod := v1.PodTemplateSpec{
-			ObjectMeta: propertyMeta(dt, strings.Join(evaluatedProperties, ",")),
+			ObjectMeta: evaluatorMeta(dt, evaluatedProperties),
 			Spec: v1.PodSpec{Containers: []v1.Container{
 				{
 					Name:  "evaluator",
@@ -280,6 +280,15 @@ func validateTemplate(template kdtv1.Template) error {
 // twinLabels returns the labels shared by every pod rendered for a DigitalTwin.
 func twinLabels(dt kdtv1.DigitalTwin) map[string]string {
 	return map[string]string{"template": labelValue(dt.Spec.Template.Name)}
+}
+
+// evaluatorMeta returns the labels for the pod evaluating every computed property of a
+// DigitalTwin. It carries no PropertyAnnotation, so its workload is named after the twin alone
+// ("<twin>-evaluator") and keeps its name when the twin's computed properties change.
+func evaluatorMeta(dt kdtv1.DigitalTwin, properties []string) metav1.ObjectMeta {
+	labels := twinLabels(dt)
+	labels["properties"] = labelValue(strings.Join(properties, ","))
+	return metav1.ObjectMeta{Labels: labels}
 }
 
 // propertyMeta returns the labels and annotations for a pod computing a single property of a

@@ -21,7 +21,8 @@ var (
 // WorkloadBase is the name a DigitalTwin's workload is derived from, before its role suffix:
 // WorkloadName is WorkloadBase + "-" + role, and dtc names compose services the same way.
 //
-// The twin's own workload (no property) keeps the twin's name when the result is valid. A
+// A workload of the whole twin (no property: the twin itself and its evaluator) keeps the twin's
+// name when the result is valid. A
 // property's workload gets the sanitised "<twin>-<property>" plus a short hash of the exact pair:
 // joining with "-" alone is ambiguous (twin "a" with property "b-x" and twin "a-b" with property
 // "x"), and sanitising or truncating could make different properties look alike.
