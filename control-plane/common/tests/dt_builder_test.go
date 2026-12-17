@@ -770,7 +770,7 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		Image: builder.KubeDtImage("application"),
 		Env: []v1.EnvVar{
 			v1.EnvVar{
-				Name:  builder.KUBEDT_CONFIG_KEY,
+				Name: builder.KUBEDT_CONFIG_KEY,
 				// Context{property: [{name: "/example-dt/computed/speed_over_limit", expression: speed_kmh > 50}],
 				//         context: {speed_kmh: "/example/speed"}}
 				Value: "CkoKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVk",
