@@ -54,8 +54,17 @@ mod tests {
 
     #[test]
     fn decodes_message() {
-        let context: Context = decode("CgYIABoCCAI=").unwrap();
-        assert!(context.has_expression());
+        // Context{property: [{name: "/example-dt/computed/speed_over_limit", expression: speed_kmh > 50}],
+        //         context: {speed_kmh: "/example/speed"}}
+        let context: Context = decode("CkoKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVk").unwrap();
+        assert_eq!(context.property().len(), 1);
+        let property = context.property().get(0).unwrap();
+        assert_eq!(
+            property.name().to_str().unwrap(),
+            "/example-dt/computed/speed_over_limit"
+        );
+        assert!(property.has_expression());
+        assert_eq!(context.context().len(), 1);
     }
 
     #[test]
