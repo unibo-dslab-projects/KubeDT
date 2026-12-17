@@ -98,6 +98,12 @@ JVM_APPS := \
 	http-polling|data-plane/sources/http-polling|eu.eutampieri.kubedt.sources.httppolling.MainKt \
 	application|data-plane/sources/expression/application|eu.eutampieri.kubedt.sources.expression.MainKt \
 	digitaltwin|data-plane/digitaltwin|eu.eutampieri.kubedt.digitaltwin.MainKt
+# Data-plane images built from the Rust workspace: name|binary.
+RS_APPS := \
+	mqtt|kubedt-source-mqtt \
+	http-polling|kubedt-source-http-polling \
+	application|kubedt-source-expression \
+	digitaltwin|kubedt-digitaltwin
 DATA_PLANE_RS_MANIFEST := data-plane-rs/Cargo.toml
 BENCH_MANIFEST := testing/Cargo.toml
 
@@ -267,7 +273,7 @@ test-bench: ## Tests of the benchmark harness.
 ##@ Images (local only: CI tags and pushes them)
 
 .PHONY: images
-images: image-operator images-native images-jvm image-bench ## Build every image.
+images: image-operator images-native images-jvm images-rs image-bench ## Build every image.
 
 .PHONY: image-operator
 image-operator: gen ## Operator image (localhost/kubedt-operator:dev).
@@ -290,6 +296,14 @@ images-jvm: ## Data-plane JVM images (localhost/kubedt-<app>:dev-jvm).
 		$(GRADLE) installDist -p $$dir; \
 		$(CONTAINER_TOOL) build -t $(IMAGE_PREFIX)kubedt-$$name:$(IMAGE_TAG)-jvm \
 			-f data-plane/jvm.Dockerfile --build-arg=BINARY=$$name --build-arg=MAIN_CLASS=$$main $$dir; \
+	done
+
+.PHONY: images-rs
+images-rs: ## Data-plane images built from the Rust workspace (localhost/kubedt-<app>:dev-rs).
+	@set -e; for app in $(RS_APPS); do IFS='|' read -r name binary <<< "$$app"; \
+		echo "== $$name (rust)"; \
+		$(CONTAINER_TOOL) build -t $(IMAGE_PREFIX)kubedt-$$name:$(IMAGE_TAG)-rs \
+			-f data-plane-rs/Dockerfile --build-arg=BINARY=$$binary .; \
 	done
 
 .PHONY: image-bench

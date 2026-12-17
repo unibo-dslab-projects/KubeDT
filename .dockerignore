@@ -1,0 +1,7 @@
+# Only data-plane-rs/Dockerfile builds with the repository root as its context (the other
+# images use their own directory): send it the protobuf definitions and the Rust workspace,
+# without its build output.
+*
+!proto
+!data-plane-rs
+data-plane-rs/target
