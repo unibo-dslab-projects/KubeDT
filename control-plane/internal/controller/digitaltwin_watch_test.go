@@ -69,6 +69,7 @@ var _ = Describe("DigitalTwin dependency watches", func() {
 
 		// Well within the 10s after which the reconciler requeues a twin that is not Available yet,
 		// so only the Template watch can make this pass.
-		Eventually(deploymentOf("double"), 5*time.Second, 100*time.Millisecond).Should(Succeed())
+		// A twin has a single evaluator for all its computed properties, named after their list.
+		Eventually(deploymentOf("answer,double"), 5*time.Second, 100*time.Millisecond).Should(Succeed())
 	})
 })
