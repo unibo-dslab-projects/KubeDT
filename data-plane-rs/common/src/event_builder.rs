@@ -97,6 +97,17 @@ pub fn value(value: &Value) -> impl Fn() -> Event + use<> {
     }
 }
 
+/// The value an event carries, or `None` if it carries none.
+pub fn value_of(event: &Event) -> Option<Value> {
+    match event.value() {
+        ValueOneof::IntValue(v) => Some(Value::Long(v)),
+        ValueOneof::DoubleValue(v) => Some(Value::Double(v)),
+        ValueOneof::BooleanValue(v) => Some(Value::Boolean(v)),
+        ValueOneof::StringValue(v) => Some(Value::String(v.to_string())),
+        _ => None,
+    }
+}
+
 /// An event with only the end-to-end id set.
 pub fn end_to_end_id(id: &[u8]) -> Event {
     let mut event = Event::new();
@@ -188,6 +199,19 @@ mod tests {
             value(&Value::Boolean(true))().value(),
             ValueOneof::BooleanValue(true)
         ));
+    }
+
+    #[test]
+    fn value_of_reads_back_every_type() {
+        for v in [
+            Value::Long(-3),
+            Value::Double(2.5),
+            Value::Boolean(false),
+            Value::String("on".into()),
+        ] {
+            assert_eq!(value_of(&value(&v)()), Some(v));
+        }
+        assert_eq!(value_of(&empty_event()), None);
     }
 
     #[test]

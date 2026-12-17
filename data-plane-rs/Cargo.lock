@@ -603,8 +603,12 @@ dependencies = [
 name = "kubedt-source-expression"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "google-protobuf",
  "kubedt-common",
  "kubedt-protos",
+ "kubedt-source-common",
+ "tokio",
 ]
 
 [[package]]
