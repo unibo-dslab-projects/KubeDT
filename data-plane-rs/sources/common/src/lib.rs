@@ -1,6 +1,7 @@
 //! What the Sources share.
 
-use anyhow::{Result, bail};
+use std::fmt;
+
 use kubedt_common::event_builder::{self, EventExt};
 use kubedt_common::value::Value;
 use kubedt_common::value_parsers::{self, PublishableValuesList, ValueType};
@@ -13,13 +14,41 @@ pub type Parser = Box<dyn Fn(&str) -> PublishableValuesList + Send + Sync>;
 // FIXME: a fixed id, as in the Kotlin Sources.
 const PRODUCER: &str = "50be4d93-bf13-4f8a-aff2-0ee0d3f0cc93";
 
-fn value_type(t: Type) -> Option<ValueType> {
-    match t {
-        Type::Int => Some(ValueType::Int),
-        Type::Float => Some(ValueType::Double),
-        Type::Bool => Some(ValueType::Boolean),
-        Type::String => Some(ValueType::String),
-        _ => None,
+/// Why a Source's configuration cannot make a parser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParserError {
+    /// A property has a type this Source does not know: its name and the type's number.
+    UnsupportedType { property: String, number: i32 },
+    /// The parsing strategy is unknown: its number.
+    UnsupportedStrategy(i32),
+    /// `SINGLE_VALUE` parsing without a property to give the value to.
+    NoProperty,
+}
+
+impl fmt::Display for ParserError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedType { property, number } => {
+                write!(f, "unsupported type {number} of property '{property}'")
+            }
+            Self::UnsupportedStrategy(number) => write!(f, "unsupported parsing strategy {number}"),
+            Self::NoProperty => write!(f, "SINGLE_VALUE parsing needs a property"),
+        }
+    }
+}
+
+impl std::error::Error for ParserError {}
+
+fn value_type(property: PropertyView<'_>) -> Result<ValueType, ParserError> {
+    match property.r#type() {
+        Type::Int => Ok(ValueType::Int),
+        Type::Float => Ok(ValueType::Double),
+        Type::Bool => Ok(ValueType::Boolean),
+        Type::String => Ok(ValueType::String),
+        other => Err(ParserError::UnsupportedType {
+            property: property.name().to_string(),
+            number: other.number(),
+        }),
     }
 }
 
@@ -29,42 +58,29 @@ fn value_type(t: Type) -> Option<ValueType> {
 pub fn create_parser<'a>(
     strategy: ParsingStrategy,
     properties: impl IntoIterator<Item = PropertyView<'a>>,
-) -> Result<Parser> {
+) -> Result<Parser, ParserError> {
     let mut properties = properties.into_iter();
     match strategy {
         ParsingStrategy::JsonObject => {
             let keys = properties
-                .map(|p| match value_type(p.r#type()) {
-                    Some(t) => Ok((p.name().to_string(), t)),
-                    None => bail!(
-                        "unsupported type {} of property '{}'",
-                        p.r#type().number(),
-                        p.name()
-                    ),
-                })
-                .collect::<Result<_>>()?;
+                .map(|p| Ok((p.name().to_string(), value_type(p)?)))
+                .collect::<Result<_, _>>()?;
             Ok(Box::new(value_parsers::json(keys)))
         }
         ParsingStrategy::SingleValue => {
-            let Some(first) = properties.next() else {
-                bail!("SINGLE_VALUE parsing needs a property");
+            let first = properties.next().ok_or(ParserError::NoProperty)?;
+            let parser = match value_type(first)? {
+                ValueType::Int => value_parsers::string_to_long,
+                ValueType::Double => value_parsers::string_to_double,
+                ValueType::Boolean => value_parsers::string_to_boolean,
+                ValueType::String => value_parsers::from_string,
             };
             let name = first.name().to_string();
-            let parser = match value_type(first.r#type()) {
-                Some(ValueType::Int) => value_parsers::string_to_long,
-                Some(ValueType::Double) => value_parsers::string_to_double,
-                Some(ValueType::Boolean) => value_parsers::string_to_boolean,
-                Some(ValueType::String) => value_parsers::from_string,
-                None => bail!(
-                    "unsupported type {} of property '{name}'",
-                    first.r#type().number()
-                ),
-            };
             Ok(Box::new(move |s| {
                 value_parsers::to_publishable(&name, parser(s))
             }))
         }
-        other => bail!("unsupported parsing strategy {}", other.number()),
+        other => Err(ParserError::UnsupportedStrategy(other.number())),
     }
 }
 
@@ -91,7 +107,7 @@ mod tests {
         p
     }
 
-    fn parser(strategy: ParsingStrategy, properties: &[Property]) -> Result<Parser> {
+    fn parser(strategy: ParsingStrategy, properties: &[Property]) -> Result<Parser, ParserError> {
         create_parser(strategy, properties.iter().map(|p| p.as_view()))
     }
 
@@ -111,7 +127,10 @@ mod tests {
 
     #[test]
     fn single_value_needs_a_property() {
-        assert!(parser(ParsingStrategy::SingleValue, &[]).is_err());
+        assert_eq!(
+            parser(ParsingStrategy::SingleValue, &[]).err(),
+            Some(ParserError::NoProperty)
+        );
     }
 
     #[test]
@@ -130,10 +149,23 @@ mod tests {
     #[test]
     fn unknown_types_and_strategies_are_rejected() {
         let unknown_type = [property("a", Type::from(42))];
-        assert!(parser(ParsingStrategy::JsonObject, &unknown_type).is_err());
-        assert!(parser(ParsingStrategy::SingleValue, &unknown_type).is_err());
+        let error = ParserError::UnsupportedType {
+            property: "a".to_owned(),
+            number: 42,
+        };
+        assert_eq!(
+            parser(ParsingStrategy::JsonObject, &unknown_type).err(),
+            Some(error.clone())
+        );
+        assert_eq!(
+            parser(ParsingStrategy::SingleValue, &unknown_type).err(),
+            Some(error)
+        );
         let ok = [property("a", Type::Int)];
-        assert!(parser(ParsingStrategy::from(42), &ok).is_err());
+        assert_eq!(
+            parser(ParsingStrategy::from(42), &ok).err(),
+            Some(ParserError::UnsupportedStrategy(42))
+        );
     }
 
     #[test]
