@@ -18,9 +18,30 @@ impl Value {
     }
 }
 
+/// The value as plain text, e.g. for an HTTP response: `21.5`, `-3`, `true`, or the string
+/// itself.
+impl std::fmt::Display for Value {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Long(v) => write!(f, "{v}"),
+            Self::Double(v) => write!(f, "{v}"),
+            Self::Boolean(v) => write!(f, "{v}"),
+            Self::String(v) => write!(f, "{v}"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn displays_as_plain_text() {
+        assert_eq!(Value::Long(-3).to_string(), "-3");
+        assert_eq!(Value::Double(21.5).to_string(), "21.5");
+        assert_eq!(Value::Boolean(true).to_string(), "true");
+        assert_eq!(Value::String("on".into()).to_string(), "on");
+    }
 
     #[test]
     fn long_same_type() {
