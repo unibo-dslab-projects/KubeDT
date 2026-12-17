@@ -282,7 +282,7 @@ image-operator: gen ## Operator image (localhost/kubedt-operator:dev).
 .PHONY: images-native
 images-native: ## Data-plane native images (localhost/kubedt-<app>:dev).
 	@command -v native-image >/dev/null 2>&1 || { echo "native-image not found: run 'make tools-native'" >&2; exit 1; }
-	@set -e; for app in $(JVM_APPS); do IFS='|' read -r name dir main <<< "$$app"; \
+	@set -e; for app in $(patsubst %,'%',$(JVM_APPS)); do IFS='|' read -r name dir main <<< "$$app"; \
 		echo "== $$name (native)"; \
 		$(GRADLE) nativeCompile -p $$dir; \
 		$(CONTAINER_TOOL) build -t $(IMAGE_PREFIX)kubedt-$$name:$(IMAGE_TAG) \
@@ -291,7 +291,7 @@ images-native: ## Data-plane native images (localhost/kubedt-<app>:dev).
 
 .PHONY: images-jvm
 images-jvm: ## Data-plane JVM images (localhost/kubedt-<app>:dev-jvm).
-	@set -e; for app in $(JVM_APPS); do IFS='|' read -r name dir main <<< "$$app"; \
+	@set -e; for app in $(patsubst %,'%',$(JVM_APPS)); do IFS='|' read -r name dir main <<< "$$app"; \
 		echo "== $$name (jvm)"; \
 		$(GRADLE) installDist -p $$dir; \
 		$(CONTAINER_TOOL) build -t $(IMAGE_PREFIX)kubedt-$$name:$(IMAGE_TAG)-jvm \
@@ -300,7 +300,7 @@ images-jvm: ## Data-plane JVM images (localhost/kubedt-<app>:dev-jvm).
 
 .PHONY: images-rs
 images-rs: ## Data-plane images built from the Rust workspace (localhost/kubedt-<app>:dev-rs).
-	@set -e; for app in $(RS_APPS); do IFS='|' read -r name binary <<< "$$app"; \
+	@set -e; for app in $(patsubst %,'%',$(RS_APPS)); do IFS='|' read -r name binary <<< "$$app"; \
 		echo "== $$name (rust)"; \
 		$(CONTAINER_TOOL) build -t $(IMAGE_PREFIX)kubedt-$$name:$(IMAGE_TAG)-rs \
 			-f data-plane-rs/Dockerfile --build-arg=BINARY=$$binary .; \
