@@ -1,14 +1,147 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+//! What the Sources share.
+
+use anyhow::{Result, bail};
+use kubedt_common::event_builder::{self, EventExt};
+use kubedt_common::value::Value;
+use kubedt_common::value_parsers::{self, PublishableValuesList, ValueType};
+use kubedt_protos::source_configuration::PropertyView;
+use kubedt_protos::{Event, ParsingStrategy, Type};
+
+pub type Parser = Box<dyn Fn(&str) -> PublishableValuesList + Send + Sync>;
+
+/// The producer id every Source sets on its events.
+// FIXME: a fixed id, as in the Kotlin Sources.
+const PRODUCER: &str = "50be4d93-bf13-4f8a-aff2-0ee0d3f0cc93";
+
+fn value_type(t: Type) -> Option<ValueType> {
+    match t {
+        Type::Int => Some(ValueType::Int),
+        Type::Float => Some(ValueType::Double),
+        Type::Bool => Some(ValueType::Boolean),
+        Type::String => Some(ValueType::String),
+        _ => None,
+    }
+}
+
+/// Creates a parser for a Source's payloads. With `JSON_OBJECT`, every property in
+/// `properties` is extracted from a JSON object, and a value of the wrong type is discarded.
+/// With `SINGLE_VALUE`, the whole payload is the value of the first property.
+pub fn create_parser<'a>(
+    strategy: ParsingStrategy,
+    properties: impl IntoIterator<Item = PropertyView<'a>>,
+) -> Result<Parser> {
+    let mut properties = properties.into_iter();
+    match strategy {
+        ParsingStrategy::JsonObject => {
+            let keys = properties
+                .map(|p| match value_type(p.r#type()) {
+                    Some(t) => Ok((p.name().to_string(), t)),
+                    None => bail!(
+                        "unsupported type {} of property '{}'",
+                        p.r#type().number(),
+                        p.name()
+                    ),
+                })
+                .collect::<Result<_>>()?;
+            Ok(Box::new(value_parsers::json(keys)))
+        }
+        ParsingStrategy::SingleValue => {
+            let Some(first) = properties.next() else {
+                bail!("SINGLE_VALUE parsing needs a property");
+            };
+            let name = first.name().to_string();
+            let parser = match value_type(first.r#type()) {
+                Some(ValueType::Int) => value_parsers::string_to_long,
+                Some(ValueType::Double) => value_parsers::string_to_double,
+                Some(ValueType::Boolean) => value_parsers::string_to_boolean,
+                Some(ValueType::String) => value_parsers::from_string,
+                None => bail!(
+                    "unsupported type {} of property '{name}'",
+                    first.r#type().number()
+                ),
+            };
+            Ok(Box::new(move |s| {
+                value_parsers::to_publishable(&name, parser(s))
+            }))
+        }
+        other => bail!("unsupported parsing strategy {}", other.number()),
+    }
+}
+
+/// A new event carrying `value`, with a random UUIDv7 id, the current time and the producer.
+/// It is its own end-to-end id: a Source starts the chain of events that follows from it.
+pub fn build_event(value: &Value) -> Event {
+    let event = event_builder::empty_event()
+        .with(event_builder::value(value))
+        .with(event_builder::random_id)
+        .with(event_builder::current_timestamp)
+        .with(event_builder::producer(PRODUCER));
+    event.with(|| event_builder::end_to_end_id(event.id()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kubedt_protos::source_configuration::Property;
+
+    fn property(name: &str, t: Type) -> Property {
+        let mut p = Property::new();
+        p.set_name(name);
+        p.set_type(t);
+        p
+    }
+
+    fn parser(strategy: ParsingStrategy, properties: &[Property]) -> Result<Parser> {
+        create_parser(strategy, properties.iter().map(|p| p.as_view()))
+    }
 
     #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+    fn single_value_uses_the_first_property() {
+        let parser = parser(
+            ParsingStrategy::SingleValue,
+            &[property("t", Type::Float), property("u", Type::Int)],
+        )
+        .unwrap();
+        assert_eq!(
+            parser("21.5\n"),
+            vec![("t".to_string(), Value::Double(21.5))]
+        );
+        assert!(parser("warm").is_empty());
+    }
+
+    #[test]
+    fn single_value_needs_a_property() {
+        assert!(parser(ParsingStrategy::SingleValue, &[]).is_err());
+    }
+
+    #[test]
+    fn json_object_extracts_every_property() {
+        let props = [property("a", Type::Int), property("b", Type::Bool)];
+        let parser = parser(ParsingStrategy::JsonObject, &props).unwrap();
+        assert_eq!(
+            parser(r#"{"a": 1, "b": false}"#),
+            vec![
+                ("a".to_string(), Value::Long(1)),
+                ("b".to_string(), Value::Boolean(false))
+            ]
+        );
+    }
+
+    #[test]
+    fn unknown_types_and_strategies_are_rejected() {
+        let unknown_type = [property("a", Type::from(42))];
+        assert!(parser(ParsingStrategy::JsonObject, &unknown_type).is_err());
+        assert!(parser(ParsingStrategy::SingleValue, &unknown_type).is_err());
+        let ok = [property("a", Type::Int)];
+        assert!(parser(ParsingStrategy::from(42), &ok).is_err());
+    }
+
+    #[test]
+    fn built_events_have_every_field_and_are_their_own_end_to_end_id() {
+        let event = build_event(&Value::Long(3));
+        assert_eq!(event.id().len(), 16);
+        assert_eq!(event.producer().len(), 16);
+        assert_ne!(event.timestamp(), 0);
+        assert_eq!(event.end_to_end_id(), event.id());
     }
 }

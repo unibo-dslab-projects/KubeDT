@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+anyhow = "1.0.105"
+kubedt-common = { path = "../../common" }
+kubedt-protos = { path = "../../protos" }
+kubedt-source-common = { path = "../common" }
+protobuf.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

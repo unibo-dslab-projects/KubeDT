@@ -1,3 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["common", "digitaltwin", "protos", "sources/common", "sources/expression", "sources/http-polling", "sources/mqtt"]
+
+[workspace.dependencies]
+protobuf = { package = "google-protobuf", version = "=0.37.0" }
+tokio = "1.54.1"
