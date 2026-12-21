@@ -772,8 +772,10 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 			v1.EnvVar{
 				Name: builder.KUBEDT_CONFIG_KEY,
 				// Context{property: [{name: "/example-dt/computed/speed_over_limit", expression: speed_kmh > 50}],
-				//         context: {speed_kmh: "/example/speed"}}
-				Value: "CkoKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVk",
+				//         context: {speed_kmh: "/example/speed"},
+				//         dependencies: [{dependant: "/example-dt/computed/speed_over_limit",
+				//                         depends_on: "/example/speed", evaluated: false}]}
+				Value: "CkoKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVkGjkKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSDi9leGFtcGxlL3NwZWVkGAA=",
 			},
 			v1.EnvVar{
 				Name:  builder.KUBEDT_BROKER_KEY,

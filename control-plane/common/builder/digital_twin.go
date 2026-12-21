@@ -3,6 +3,7 @@ package builder
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -19,25 +20,20 @@ import (
 type TopicsMap map[string]string
 type TypingInfo map[string]expressions.ExpressionType
 
-func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[]v1.PodTemplateSpec, error) {
-	pods := make([]v1.PodTemplateSpec, 0)
-	template, err := provider.GetTemplate(dt.Spec.Template.Name)
-	if err != nil {
-		return nil, err
+func computeEvaluatorPod(properties []kdtv1.TemplateProperties, topicsMap TopicsMap, typingInfo TypingInfo) (*v1.PodTemplateSpec, error) {
+	type dep struct {
+		dependant string
+		internal  bool
 	}
-	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, *template, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	broker := provider.GetBrokerAddress()
 	evaluatorContext := protoconfig.Context_builder{
-		Property: make([]*protoconfig.Property, 0),
-		Context:  make(map[string]string),
+		Property:     []*protoconfig.Property{},
+		Context:      map[string]string{},
+		Dependencies: []*protoconfig.Dependency{},
 	}
 	evaluatedProperties := make([]string, 0)
+	dependencies := make(map[string][]dep)
 
-	for _, property := range template.Spec.Properties {
+	for _, property := range properties {
 		if property.Source.Kind == kdtv1.SourceExpression && property.Source.Expression != nil {
 			if property.Source.Type == kdtv1.StringType {
 				return nil, fmt.Errorf("expression property '%s' cannot have type String: "+
@@ -54,13 +50,68 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 			}
 			for _, variable := range v.UsedVariables {
 				evaluatorContext.Context[variable] = topicsMap[variable]
+				dependencies[variable] = append(dependencies[variable], dep{
+					dependant: property.Name,
+				})
 			}
 			evaluatorContext.Property = append(evaluatorContext.Property, protoconfig.Property_builder{
 				Name:       ptr.To(topicsMap[property.Name]),
 				Expression: ast,
 			}.Build())
 			evaluatedProperties = append(evaluatedProperties, property.Name)
-		} else if property.Source.Kind == kdtv1.SourceExternalLogic {
+		}
+	}
+
+	for _, p := range evaluatedProperties {
+		for i := range dependencies[p] {
+			dependencies[p][i].internal = true
+		}
+	}
+
+	for _, k := range slices.Sorted(maps.Keys(dependencies)) {
+		for _, v := range dependencies[k] {
+			evaluatorContext.Dependencies = append(evaluatorContext.Dependencies, protoconfig.Dependency_builder{
+				DependsOn: ptr.To(topicsMap[k]),
+				Dependant: ptr.To(topicsMap[v.dependant]),
+				Evaluated: &v.internal,
+			}.Build())
+		}
+	}
+
+	if len(evaluatorContext.Property) > 0 {
+		encodedContext, _ := SerializeForEnvVar(evaluatorContext.Build())
+		evaluatorPod := v1.PodTemplateSpec{
+			ObjectMeta: evaluatorMeta(evaluatedProperties),
+			Spec: v1.PodSpec{Containers: []v1.Container{
+				{
+					Name:  "evaluator",
+					Image: KubeDtImage("application"),
+					Env: []v1.EnvVar{
+						{Name: KUBEDT_CONFIG_KEY, Value: encodedContext},
+					},
+				},
+			}},
+		}
+		return &evaluatorPod, nil
+	} else {
+		return nil, nil
+	}
+}
+
+func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[]v1.PodTemplateSpec, error) {
+	pods := make([]v1.PodTemplateSpec, 0)
+	template, err := provider.GetTemplate(dt.Spec.Template.Name)
+	if err != nil {
+		return nil, err
+	}
+	topicsMap, typingInfo, err := computeTopicsMapAndTypingInfo(provider, dt, *template, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	broker := provider.GetBrokerAddress()
+	for _, property := range template.Spec.Properties {
+		if property.Source.Kind == kdtv1.SourceExternalLogic {
 			logicPod := v1.PodTemplateSpec{
 				ObjectMeta: propertyMeta(dt, property.Name),
 				Spec: v1.PodSpec{Containers: []v1.Container{
@@ -79,22 +130,14 @@ func RenderDigitalTwin(provider common.ConfigProvider, dt kdtv1.DigitalTwin) (*[
 		}
 	}
 
-	if len(evaluatorContext.Property) > 0 {
-		encodedContext, _ := SerializeForEnvVar(evaluatorContext.Build())
-		evaluatorPod := v1.PodTemplateSpec{
-			ObjectMeta: evaluatorMeta(dt, evaluatedProperties),
-			Spec: v1.PodSpec{Containers: []v1.Container{
-				{
-					Name:  "evaluator",
-					Image: KubeDtImage("application"),
-					Env: []v1.EnvVar{
-						{Name: KUBEDT_CONFIG_KEY, Value: encodedContext},
-						{Name: KUBEDT_BROKER_KEY, Value: broker},
-					},
-				},
-			}},
-		}
-		pods = append(pods, evaluatorPod)
+	evaluatorPod, err := computeEvaluatorPod(template.Spec.Properties, topicsMap, typingInfo)
+	if err != nil {
+		return nil, err
+	}
+	if evaluatorPod != nil {
+		evaluatorPod.Spec.Containers[0].Env = append(evaluatorPod.Spec.Containers[0].Env, v1.EnvVar{Name: KUBEDT_BROKER_KEY, Value: broker})
+		maps.Copy(evaluatorPod.Labels, twinLabels(dt))
+		pods = append(pods, *evaluatorPod)
 	}
 
 	providedProperties := make(map[string]string)
@@ -285,8 +328,8 @@ func twinLabels(dt kdtv1.DigitalTwin) map[string]string {
 // evaluatorMeta returns the labels for the pod evaluating every computed property of a
 // DigitalTwin. It carries no PropertyAnnotation, so its workload is named after the twin alone
 // ("<twin>-evaluator") and keeps its name when the twin's computed properties change.
-func evaluatorMeta(dt kdtv1.DigitalTwin, properties []string) metav1.ObjectMeta {
-	labels := twinLabels(dt)
+func evaluatorMeta(properties []string) metav1.ObjectMeta {
+	labels := map[string]string{}
 	labels["properties"] = labelValue(strings.Join(properties, ","))
 	return metav1.ObjectMeta{Labels: labels}
 }
