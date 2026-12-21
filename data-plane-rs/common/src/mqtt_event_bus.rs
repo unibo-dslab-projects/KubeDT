@@ -22,6 +22,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use rumqttc::NetworkOptions;
 use rumqttc::Outgoing;
 use rumqttc::Transport;
 use rumqttc::v5::mqttbytes::QoS;
@@ -298,7 +299,13 @@ impl MqttEventBus {
         if tls {
             options.set_transport(Transport::tls_with_default_config());
         }
-        let (client, eventloop) = AsyncClient::new(options, REQUEST_CHANNEL_CAPACITY);
+        let (client, mut eventloop) = AsyncClient::new(options, REQUEST_CHANNEL_CAPACITY);
+        // Without TCP_NODELAY, a PUBLISH written right after a PUBACK (an evaluator's result,
+        // after it acknowledged the input) waits for the broker's delayed ACK of the PUBACK:
+        // about 40 ms per hop on Linux. Netty, under the Kotlin data plane, sets it by default.
+        let mut network = NetworkOptions::new();
+        network.set_tcp_nodelay(true);
+        eventloop.options.set_network_options(network);
         let inner = Arc::new(Inner {
             client,
             order: tokio::sync::Mutex::new(()),
