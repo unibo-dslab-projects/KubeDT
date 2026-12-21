@@ -84,7 +84,8 @@ func computeEvaluatorPod(properties []kdtv1.TemplateProperties, topicsMap Topics
 				})
 			}
 			evaluatorContext.Property = append(evaluatorContext.Property, protoconfig.Property_builder{
-				Name:       ptr.To(topicsMap[property.Name]),
+				Name:       &property.Name,
+				Topic:      ptr.To(topicsMap[property.Name]),
 				Expression: ast,
 			}.Build())
 			evaluatedProperties = append(evaluatedProperties, property.Name)
@@ -109,8 +110,8 @@ func computeEvaluatorPod(properties []kdtv1.TemplateProperties, topicsMap Topics
 	for _, k := range slices.Sorted(maps.Keys(dependencies)) {
 		for _, v := range dependencies[k] {
 			evaluatorContext.Dependencies = append(evaluatorContext.Dependencies, protoconfig.Dependency_builder{
-				DependsOn: ptr.To(topicsMap[k]),
-				Dependant: ptr.To(topicsMap[v.dependant]),
+				DependsOn: ptr.To(k),
+				Dependant: ptr.To(v.dependant),
 				Evaluated: &v.internal,
 			}.Build())
 		}

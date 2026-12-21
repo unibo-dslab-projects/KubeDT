@@ -773,11 +773,11 @@ func TestExpressionPrependsEvaluatorPod(t *testing.T) {
 		Env: []v1.EnvVar{
 			v1.EnvVar{
 				Name: builder.KUBEDT_CONFIG_KEY,
-				// Context{property: [{name: "/example-dt/computed/speed_over_limit", expression: speed_kmh > 50}],
+				// Context{property: [{name: "speed_over_limit", topic: "/example-dt/computed/speed_over_limit",
+				//                     expression: speed_kmh > 50}],
 				//         context: {speed_kmh: "/example/speed"},
-				//         dependencies: [{dependant: "/example-dt/computed/speed_over_limit",
-				//                         depends_on: "/example/speed", evaluated: false}]}
-				Value: "CkoKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVkGjkKJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQSDi9leGFtcGxlL3NwZWVkGAA=",
+				//         dependencies: [{dependant: "speed_over_limit", depends_on: "speed_kmh", evaluated: false}]}
+				Value: "ClwKEHNwZWVkX292ZXJfbGltaXQSJS9leGFtcGxlLWR0L2NvbXB1dGVkL3NwZWVkX292ZXJfbGltaXQaIQgCEh0SGwgEEg8IACILCglzcGVlZF9rbWgaBggAGgIIMhIbCglzcGVlZF9rbWgSDi9leGFtcGxlL3NwZWVkGh8KEHNwZWVkX292ZXJfbGltaXQSCXNwZWVkX2ttaBgA",
 			},
 			v1.EnvVar{
 				Name:  builder.KUBEDT_BROKER_KEY,
