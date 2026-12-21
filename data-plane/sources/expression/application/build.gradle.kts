@@ -31,5 +31,8 @@ graalvmNative {
     binaries.named("main") {
         // Require at most SSE4.2 (x86-64-v3, with AVX/AVX2, is the default), so the image also runs on older CPUs
         buildArgs.add("-march=x86-64-v2")
+        // Exit on SIGTERM/SIGINT: as PID 1 in a container the process gets no signal it has no
+        // handler for, so stopping it would wait out the grace period and then kill it
+        buildArgs.add("--install-exit-handlers")
     }
 }
