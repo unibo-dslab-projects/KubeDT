@@ -84,7 +84,14 @@ message Property {
   Expression expression = 2;
 }
 
+message Dependency {
+  string dependant = 1;
+  string depends_on = 2;
+  bool evaluated = 3;
+}
+
 message Context {
   repeated Property property = 1;
   map<string, string> context = 2;
+  repeated Dependency dependencies = 3;
 }
