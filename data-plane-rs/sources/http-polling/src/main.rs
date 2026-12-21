@@ -8,6 +8,7 @@
 use anyhow::{Context, Result, bail};
 use kubedt_common::config::{get_broker, get_config, get_topic};
 use kubedt_common::mqtt_event_bus::MqttEventBus;
+use kubedt_common::termination::Termination;
 use kubedt_protos::SourceConfiguration;
 use kubedt_source_common::{build_event, create_parser};
 use protobuf::Serialize;
@@ -29,6 +30,12 @@ fn headers(config: &SourceConfiguration) -> Result<HeaderMap> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let termination = Termination::listen()?;
+    termination.or_terminated(poll()).await.unwrap_or(Ok(()))
+}
+
+/// Polls the endpoint once and publishes what it returned.
+async fn poll() -> Result<()> {
     let config: SourceConfiguration = get_config()?;
     if !config.has_host() {
         bail!("the Source configuration has no host");

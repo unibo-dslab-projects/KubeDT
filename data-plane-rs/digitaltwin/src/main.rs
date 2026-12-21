@@ -21,6 +21,7 @@ use kubedt_common::config::{get_broker, get_config};
 use kubedt_common::event_builder::value_of;
 use kubedt_common::mqtt_event_bus::{MqttEventBus, merge};
 use kubedt_common::storage::Storage;
+use kubedt_common::termination::Termination;
 use kubedt_common::value::Value;
 use kubedt_protos::{DigitalTwinConfiguration, Event};
 use protobuf::Parse;
@@ -130,6 +131,7 @@ async fn consume(config: &DigitalTwinConfiguration, event_bus: &MqttEventBus, st
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let termination = Termination::listen()?;
     let config: DigitalTwinConfiguration = get_config()?;
     let state = AppState {
         storage: Arc::default(),
@@ -142,6 +144,7 @@ async fn main() -> Result<()> {
     tokio::select! {
         result = axum::serve(listener, router(state.clone())) => result?,
         () = consume(&config, &event_bus, &state) => {}
+        () = termination.wait() => {}
     }
     Ok(())
 }

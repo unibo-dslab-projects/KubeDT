@@ -7,12 +7,14 @@
 use anyhow::{Result, bail};
 use kubedt_common::config::{get_broker, get_config, get_topic, parse_mqtt_endpoint};
 use kubedt_common::mqtt_event_bus::MqttEventBus;
+use kubedt_common::termination::Termination;
 use kubedt_protos::SourceConfiguration;
 use kubedt_source_common::{build_event, create_parser};
 use protobuf::Serialize;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let termination = Termination::listen()?;
     let config: SourceConfiguration = get_config()?;
     if !config.has_host() {
         bail!("the Source configuration has no host");
@@ -38,16 +40,19 @@ async fn main() -> Result<()> {
     .await;
 
     let mut messages = input_event_bus.events(&config.mqtt_options().topic().to_string());
-    while let Some(payload) = messages.next().await {
-        for (property, value) in parser(&String::from_utf8_lossy(&payload)) {
-            let event = build_event(&value).serialize()?;
-            // Not awaited: the handle logs a failure itself.
-            drop(
-                event_bus
-                    .publish(&format!("{output_topic}/{property}"), event)
-                    .await,
-            );
+    let forward = async {
+        while let Some(payload) = messages.next().await {
+            for (property, value) in parser(&String::from_utf8_lossy(&payload)) {
+                let event = build_event(&value).serialize()?;
+                // Not awaited: the handle logs a failure itself.
+                drop(
+                    event_bus
+                        .publish(&format!("{output_topic}/{property}"), event)
+                        .await,
+                );
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    };
+    termination.or_terminated(forward).await.unwrap_or(Ok(()))
 }

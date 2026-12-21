@@ -14,6 +14,7 @@ use kubedt_common::config::{get_broker, get_config};
 use kubedt_common::event_builder::{self, EventExt};
 use kubedt_common::mqtt_event_bus::{MqttEventBus, merge};
 use kubedt_common::storage::Storage;
+use kubedt_common::termination::Termination;
 use kubedt_common::value::Value;
 use kubedt_protos::{Context, Event};
 use kubedt_source_common::build_event;
@@ -49,6 +50,7 @@ fn evaluate_dependencies(
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let termination = Termination::listen()?;
     let config: Context = get_config()?;
     let properties = config
         .property()
@@ -79,35 +81,40 @@ async fn main() -> Result<()> {
         .map(|(variable, topic)| (variable.to_string(), event_bus.events(&topic.to_string())))
         .collect();
     let mut events = merge(streams);
-    while let Some((variable, payload)) = events.recv().await {
-        let event = match Event::parse(&payload) {
-            Ok(event) => event,
-            Err(e) => {
-                eprintln!("Discarding malformed event for '{variable}': {e}");
-                continue;
-            }
-        };
-        let value = match event_builder::value_of(&event) {
-            Some(value @ (Value::Long(_) | Value::Double(_) | Value::Boolean(_))) => value,
-            other => {
-                eprintln!("Discarding event for '{variable}' with value {other:?}");
-                continue;
-            }
-        };
-        let end_to_end_id = event.end_to_end_id().to_vec();
-        storage.update(variable.clone(), value);
-        for (topic, result) in evaluate_dependencies(&variable, &graph, &mut storage, &properties) {
-            match result {
-                Ok(value) => {
-                    let event = build_event(&value)
-                        .with(|| event_builder::end_to_end_id(&end_to_end_id))
-                        .serialize()?;
-                    // Not awaited: the handle logs a failure itself.
-                    drop(event_bus.publish(&topic, event).await);
+    let evaluate = async {
+        while let Some((variable, payload)) = events.recv().await {
+            let event = match Event::parse(&payload) {
+                Ok(event) => event,
+                Err(e) => {
+                    eprintln!("Discarding malformed event for '{variable}': {e}");
+                    continue;
                 }
-                Err(e) => eprintln!("Discarding evaluation of {topic}: {e}"),
+            };
+            let value = match event_builder::value_of(&event) {
+                Some(value @ (Value::Long(_) | Value::Double(_) | Value::Boolean(_))) => value,
+                other => {
+                    eprintln!("Discarding event for '{variable}' with value {other:?}");
+                    continue;
+                }
+            };
+            let end_to_end_id = event.end_to_end_id().to_vec();
+            storage.update(variable.clone(), value);
+            for (topic, result) in
+                evaluate_dependencies(&variable, &graph, &mut storage, &properties)
+            {
+                match result {
+                    Ok(value) => {
+                        let event = build_event(&value)
+                            .with(|| event_builder::end_to_end_id(&end_to_end_id))
+                            .serialize()?;
+                        // Not awaited: the handle logs a failure itself.
+                        drop(event_bus.publish(&topic, event).await);
+                    }
+                    Err(e) => eprintln!("Discarding evaluation of {topic}: {e}"),
+                }
             }
         }
-    }
-    Ok(())
+        Ok(())
+    };
+    termination.or_terminated(evaluate).await.unwrap_or(Ok(()))
 }
