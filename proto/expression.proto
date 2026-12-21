@@ -81,7 +81,8 @@ message Expression {
 
 message Property {
   string name = 1;
-  Expression expression = 2;
+  string topic = 2;
+  Expression expression = 3;
 }
 
 message Dependency {

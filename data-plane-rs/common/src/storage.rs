@@ -9,7 +9,12 @@ impl Storage {
     }
 
     pub fn update(&mut self, key: String, value: Value) {
-        if self.0.get(&key).map(|x| x.same_type(&value)).unwrap_or(true) {
+        if self
+            .0
+            .get(&key)
+            .map(|x| x.same_type(&value))
+            .unwrap_or(true)
+        {
             self.0.insert(key, value);
         }
     }
