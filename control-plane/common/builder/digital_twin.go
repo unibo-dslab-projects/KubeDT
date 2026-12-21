@@ -19,12 +19,41 @@ import (
 
 type TopicsMap map[string]string
 type TypingInfo map[string]expressions.ExpressionType
+type dep struct {
+	dependant string
+	internal  bool
+}
+
+type visitStatus int
+
+const (
+	nodeNotVisited visitStatus = iota
+	nodeVisited
+	nodeInStack
+)
+
+func acyclic(k string, graph map[string][]dep, visited map[string]visitStatus) error {
+	visited[k] = nodeInStack
+	for _, v := range graph[k] {
+		if visited[v.dependant] == nodeInStack {
+			if v.dependant == k {
+				return fmt.Errorf("cycle found: %s -> %s", k, k)
+			} else {
+				return fmt.Errorf("cycle found: %s -> (... ->) %s -> %s", v.dependant, k, v.dependant)
+			}
+		} else if visited[v.dependant] == nodeVisited {
+			continue
+		}
+		err := acyclic(v.dependant, graph, visited)
+		if err != nil {
+			return err
+		}
+	}
+	visited[k] = nodeVisited
+	return nil
+}
 
 func computeEvaluatorPod(properties []kdtv1.TemplateProperties, topicsMap TopicsMap, typingInfo TypingInfo) (*v1.PodTemplateSpec, error) {
-	type dep struct {
-		dependant string
-		internal  bool
-	}
 	evaluatorContext := protoconfig.Context_builder{
 		Property:     []*protoconfig.Property{},
 		Context:      map[string]string{},
@@ -62,7 +91,16 @@ func computeEvaluatorPod(properties []kdtv1.TemplateProperties, topicsMap Topics
 		}
 	}
 
+	visited := map[string]visitStatus{}
+	for propertyName := range evaluatorContext.Context {
+		err := acyclic(propertyName, dependencies, visited)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	for _, p := range evaluatedProperties {
+		delete(evaluatorContext.Context, p)
 		for i := range dependencies[p] {
 			dependencies[p][i].internal = true
 		}

@@ -2,6 +2,7 @@ package tests
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	kubedtv1 "unibo-dslab-projects.github.io/kubedt/api/v1"
 	"unibo-dslab-projects.github.io/kubedt/common/builder"
 )
@@ -1050,5 +1052,43 @@ func TestIncludedTwinOnlyOffersExposedProperties(t *testing.T) {
 	_, err := builder.RenderDigitalTwin(&provider, twin)
 	if err == nil || !strings.Contains(err.Error(), "does not expose") {
 		t.Errorf("expected a does-not-expose error, got %v", err)
+	}
+}
+
+func TestExpressionCycleIsAnError(t *testing.T) {
+	cases := map[string]map[string]string{
+		"self reference":   {"a": "{{a}} + 1"},
+		"two properties":   {"a": "{{b}} + 1", "b": "{{a}} * 2"},
+		"three properties": {"a": "{{b}} + 1", "b": "{{c}} * 2", "c": "{{a}} - 3"},
+	}
+	for name, expressions := range cases {
+		t.Run(name, func(t *testing.T) {
+			properties := []kubedtv1.TemplateProperties{}
+			for _, property := range slices.Sorted(maps.Keys(expressions)) {
+				properties = append(properties, kubedtv1.TemplateProperties{
+					Name: property,
+					Source: &kubedtv1.PropertySource{
+						Kind:       kubedtv1.SourceExpression,
+						Expression: ptr.To(expressions[property]),
+						Type:       kubedtv1.IntType,
+					},
+				})
+			}
+			mockProvider := MockConfigProvider{
+				templates: map[string]kubedtv1.Template{
+					"cyclic": {Spec: kubedtv1.TemplateSpec{Properties: properties}},
+				},
+			}
+			twin := kubedtv1.DigitalTwin{
+				ObjectMeta: metav1.ObjectMeta{Name: "example-dt"},
+				Spec:       kubedtv1.DigitalTwinSpec{Template: kubedtv1.TwinTemplate{Name: "cyclic"}},
+			}
+
+			_, err := builder.RenderDigitalTwin(&mockProvider, twin)
+
+			if err == nil {
+				t.Fatal("expected an error for a cycle between expression properties")
+			}
+		})
 	}
 }
